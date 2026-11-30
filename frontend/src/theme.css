@@ -229,6 +229,9 @@
     font-size: var(--text-xl);
     font-weight: var(--weight-bold);
     line-height: var(--leading-tight);
+    /* One line at 375 px: the name never wraps beside the toggle and menu button. */
+    white-space: nowrap;
+    min-width: 0;
     color: var(--color-text);
     text-decoration: none;
     border-radius: var(--radius-sm);
