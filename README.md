@@ -13,6 +13,8 @@ Live demo: https://translate.samestrin.com
 
 **Try it:** bring your own API key from OpenAI, OpenRouter, Synthetic or Alibaba (DashScope), or [ask me for a demo code](https://estringroup.co/#contact).
 
+OpenAI and Alibaba model names come from the providers' documentation and have not been checked with a real key.
+
 <p>
   <a href="https://github.com/samestrin/llm-translate/actions/workflows/ci.yml"><img src="https://github.com/samestrin/llm-translate/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/samestrin/llm-translate/releases/latest"><img src="https://img.shields.io/github/v/release/samestrin/llm-translate" alt="Latest release"></a>
