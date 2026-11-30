@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Home as HomeIcon, History as HistoryIcon } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext';
 import NavigationLink from './NavigationLink';
 import MobileMenu from './MobileMenu';
 import Logo from './Logo';
 
+// The shell's nav is a row of text links: no icons, on a desktop or in the phone menu.
 const navigation = [
-  { name: 'Home', href: '/', icon: HomeIcon },
-  { name: 'History', href: '/history', icon: HistoryIcon },
+  { name: 'Home', href: '/' },
+  { name: 'History', href: '/history' },
 ];
 
 const Header = () => {

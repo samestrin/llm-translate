@@ -154,6 +154,32 @@ test.describe('the theme toggle at the shell size', () => {
   })
 })
 
+test('the app name is one line at 375 px and the header row fits with no overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/')
+  const name = page.locator('header .app-title span')
+  await expect(name).toHaveText('LLM Translate')
+  const box = await name.boundingBox()
+  const lineHeight = await name.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
+  // One line: the name's box is its line height tall, not two lines.
+  expect(Math.abs(box.height - lineHeight)).toBeLessThanOrEqual(1)
+  const bar = page.locator('header .app-bar')
+  expect((await bar.boundingBox()).height).toBe(56)
+  // The logo, name, toggle and menu button share one row inside the bar, with no overflow.
+  expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const barBox = await bar.boundingBox()
+  for (const loc of [
+    page.locator('header .app-title'),
+    page.locator('header .theme-toggle'),
+    page.getByRole('button', { name: 'Menu' }),
+  ]) {
+    const b = await loc.boundingBox()
+    expect(b.y).toBeGreaterThanOrEqual(barBox.y)
+    expect(b.y + b.height).toBeLessThanOrEqual(barBox.y + barBox.height)
+    expect(b.x + b.width).toBeLessThanOrEqual(barBox.x + barBox.width)
+  }
+})
+
 test('reduced motion turns transitions and animations off', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')

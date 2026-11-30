@@ -62,6 +62,21 @@ describe('Layout', () => {
     expect(within(nav).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
   })
 
+  it('renders the main navigation as text links with no icons, on a desktop and in the phone menu', () => {
+    renderAt('/')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    for (const name of ['Home', 'History']) {
+      const link = within(nav).getByRole('link', { name })
+      expect(link.querySelector('svg')).toBeNull()
+      expect(link).toHaveTextContent(name)
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    const panel = document.getElementById('mobile-menu')
+    for (const name of ['Home', 'History']) {
+      expect(within(panel).getByRole('link', { name }).querySelector('svg')).toBeNull()
+    }
+  })
+
   it('links the logo home', () => {
     renderAt('/history')
     expect(screen.getByRole('link', { name: 'LLM Translate home' })).toHaveAttribute('href', '/')
