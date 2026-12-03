@@ -121,6 +121,8 @@ A server can offer the page as a public demo by setting `PUBLIC_DEMO=true`. Ever
 
 Each provider keeps its own key, in session storage by default, or local storage when "Remember on this device" is selected; switching provider and back restores that provider's key, and a key is only ever sent with its own provider's headers. Clear removes every stored key from both. Demo codes use the gateway and models configured by the server operator with the `DEMO_*` settings.
 
+Preset status: the `openrouter` and `synthetic` presets pass the translate check (`backend/scripts/check_presets.py`) with real keys. The `openai` and `alibaba` presets are supported per the OpenAI and DashScope docs but untested: they have not been run against real provider credentials.
+
 Speech is available only for presets with a speech model; otherwise the Speak button is hidden and the API returns `speech_not_available`. **Public demo: do not upload private files. Files are translated in memory and not stored.**
 
 ## Limits
