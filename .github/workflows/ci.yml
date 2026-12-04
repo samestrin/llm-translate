@@ -20,17 +20,18 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          version: "0.13.13" # matches backend/Dockerfile
           python-version: "3.10" # matches backend/Dockerfile
-          cache: pip
-          cache-dependency-path: backend/requirements*.txt
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       - name: Install dependencies
-        run: pip install -r requirements.txt -r requirements-dev.txt ruff==0.17.3
+        run: uv sync --locked
       - name: Ruff
-        run: ruff check .
+        run: uv run ruff check .
       - name: Pytest
-        run: pytest --cov=llm_translate --cov=main --cov-report=term --cov-fail-under=99
+        run: uv run pytest --cov=llm_translate --cov=main --cov-report=term --cov-fail-under=99
 
   frontend:
     runs-on: ubuntu-latest
@@ -61,31 +62,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          version: "0.13.13" # matches backend/Dockerfile
           python-version: "3.10" # matches backend/Dockerfile
-          cache: pip
-          cache-dependency-path: |
-            backend/requirements*.txt
-            evals/requirements.txt
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       - name: Install dependencies
-        run: pip install -r backend/requirements.txt -r backend/requirements-dev.txt -r evals/requirements.txt
+        run: uv sync --locked --project backend --group evals
       - name: Runner tests
-        run: pytest evals/tests
+        run: uv run --locked --project backend --group evals pytest evals/tests
       - name: Run the evals against the fake server
-        run: python evals/run.py --fake --no-write
+        run: uv run --locked --project backend --group evals python evals/run.py --fake --no-write
 
   embassy-compose:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          version: "0.13.13" # matches backend/Dockerfile
           python-version: "3.10"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
       - name: Install PyYAML and pytest
-        run: pip install pyyaml pytest
+        run: uv sync --locked --project backend --only-group scripts
       - name: Checker tests (one mutant per guard)
-        run: pytest scripts/tests
+        run: uv run --locked --project backend --only-group scripts pytest scripts/tests
       # The real .env.embassy exists only on embassy (docs/deploy/embassy.md).
       - name: Placeholder env file
         run: touch .env.embassy
@@ -94,7 +97,7 @@ jobs:
       - name: No host port, mount or model server
         run: |
           docker compose -f docker-compose.embassy.yml config --format json \
-            | python scripts/check_embassy_compose.py docker-compose.embassy.yml
+            | uv run --locked --project backend --only-group scripts python scripts/check_embassy_compose.py docker-compose.embassy.yml
 
   # The demo on a fresh clone: no .env files, no key. Both services must reach
   # healthy and the page must load (docker-compose.yml, EST-5687).

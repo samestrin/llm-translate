@@ -7,11 +7,23 @@ RUN apt-get update && apt-get install -y ffmpeg curl && apt-get clean && rm -rf 
 # Set the working directory in the container
 WORKDIR /app
 
-# Copy the dependencies file to the working directory
-COPY ./requirements.txt .
+# uv installs the locked dependencies (pyproject.toml, uv.lock)
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /bin/uv
 
-# Install any needed dependencies specified in requirements.txt
-RUN pip install --no-cache-dir -r requirements.txt
+# The virtualenv lives outside /app, so the dev override's ./backend:/app mount
+# (docker-compose.dev.yml) does not hide it. Its bin comes first on PATH, so the
+# CMD below runs its uvicorn. Use the image's Python, never download one.
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    PATH="/opt/venv/bin:$PATH"
+
+# Copy the dependency files to the working directory
+COPY pyproject.toml uv.lock ./
+
+# Install the runtime dependencies only, exactly as locked
+RUN uv sync --locked --no-dev --no-cache
 
 # Copy the content of the local directory to the working directory
 COPY . .

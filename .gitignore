@@ -1,5 +1,6 @@
 /planning
 /backend/venv
+/backend/.venv
 /frontend/node_modules
 .env
 # Python cache files
