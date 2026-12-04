@@ -50,7 +50,7 @@ git clone https://github.com/samestrin/llm-translate.git && cd llm-translate
 docker compose up --build
 ```
 
-From source you need Python 3.9+ for the backend and Node.js 18 or later for the frontend; [docs/development.md](docs/development.md) has the steps, and the [backend README](backend/README.md) and [frontend README](frontend/README.md) cover each service.
+From source you need Python 3.10+ and [uv](https://docs.astral.sh/uv/) for the backend and Node.js 18 or later for the frontend; [docs/development.md](docs/development.md) has the steps, and the [backend README](backend/README.md) and [frontend README](frontend/README.md) cover each service.
 
 Compose reads `backend/.env` when it exists, and `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_TRANSLATE_MODEL` from the shell or a root `.env` (these win). Neither file is required. Both ports listen on `127.0.0.1` only. For hot reload, add the dev override: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build`. To run in the background add `-d`, and to stop the services run `docker compose down`.
 
@@ -143,7 +143,7 @@ Speech is available only for presets with a speech model; otherwise the Speak bu
 ## Development
 
 ```bash
-cd backend && pip install -r requirements.txt -r requirements-dev.txt && ruff check . && pytest
+cd backend && uv sync && uv run ruff check . && uv run pytest
 cd frontend && npm ci && npm run lint && npm run build && npm test && npm run test:e2e
 ```
 

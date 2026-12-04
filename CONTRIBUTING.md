@@ -38,18 +38,15 @@ We welcome contributions to LLM Translate. Whether you're fixing a bug, adding a
             # yarn install
             ```
     *   **For Backend Development (in `backend/` directory):**
-        *   Ensure you have Python 3.9+ and pip installed.
-        *   Create and activate a virtual environment:
+        *   Ensure you have Python 3.10+ and [uv](https://docs.astral.sh/uv/getting-started/installation/) installed.
+        *   Install project and development dependencies (uv creates `.venv` for you):
             ```bash
-            python3 -m venv venv
-            source venv/bin/activate  # On Windows use `venv\Scripts\activate`
+            uv sync
+            # Or the app's dependencies only:
+            # uv sync --no-dev
             ```
-        *   Install project dependencies:
-            ```bash
-            pip install -r requirements.txt
-            # Optionally, install development dependencies:
-            # pip install -r requirements-dev.txt
-            ```
+        *   Run tools inside that environment with `uv run`, for example `uv run pytest`.
+        *   Dependencies live in `pyproject.toml`, pinned in `uv.lock`. To add one, run `uv add <package>` (or `uv add --dev <package>`) and commit both files.
 
 5.  **Make Your Changes**
     Write your code, adhering to the project's coding style and conventions.

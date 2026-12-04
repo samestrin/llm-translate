@@ -18,6 +18,7 @@ All notable changes to this project are recorded here. The format follows [Keep 
 - The README's three screenshots (light, dark and phone width) are recaptured at the new shell sizes; the demo GIF is unchanged. (EST-9358)
 - The README links the live demo at https://translate.samestrin.com and says how to try it: with your own OpenAI, OpenRouter, Synthetic or Alibaba (DashScope) key, or a demo code on request. (EST-8695)
 - The footer's "MIT License" is a plain link to the repo's LICENSE on GitHub (https://github.com/samestrin/llm-translate/blob/main/LICENSE), opening in the same tab. It is the only external URL in the footer besides the app's own API reference — a test guards that every other footer link stays on an app route — and the demo neither packages nor serves the licence file, nor loads anything for the link (demo-shell spec, EST-9380). (EST-9384)
+- The backend installs with [uv](https://docs.astral.sh/uv/) instead of pip. `backend/pyproject.toml` is the one dependency list (the app's dependencies, plus `dev`, `evals` and `scripts` groups) with every version pinned in `backend/uv.lock`; `backend/requirements.txt`, `backend/requirements-dev.txt` and `evals/requirements.txt` are gone. Set up with `cd backend && uv sync` and run tools with `uv run` (for example `uv run pytest`). CI and the backend image install with `uv sync --locked`; the image keeps its entry point and behaviour. The documented minimum Python is now 3.10, the version CI and the image run. No dependency versions change. (EST-10760)
 
 ## [1.1.2] - 2026-11-20
 

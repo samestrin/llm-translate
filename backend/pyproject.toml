@@ -1,0 +1,42 @@
+# The one dependency list for the backend, the evals and the repo scripts.
+# uv.lock pins every version: `uv sync` installs the backend and the dev tools.
+[project]
+name = "llm-translate"
+# Not the app version: that is __version__ in llm_translate/__init__.py, which
+# the release workflow reads. A fixed value here keeps uv.lock stable across releases.
+version = "0.0.0"
+requires-python = ">=3.10" # backend/Dockerfile runs 3.10
+dependencies = [
+    "python-dotenv",
+    "fastapi",
+    "uvicorn[standard]",
+    "pydantic",
+    "httpx",
+    "pydub",
+    "ruamel.yaml==0.18.6", # round-trips YAML comments, anchors and quoting
+    "polib==1.2.0", # gettext PO files
+    "markdown-it-py==3.0.0",
+    "python-multipart==0.0.32", # FastAPI needs it for UploadFile and Form routes; last release for Python 3.10
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio", # For testing async code
+    "httpx", # For making requests to the app in tests
+    "pytest-cov", # For test coverage reporting
+    "ruff==0.17.3",
+]
+# evals/run.py and its tests: `uv sync --project backend --group evals`.
+evals = [
+    "sacrebleu==2.5.1",
+]
+# scripts/tests and scripts/check_embassy_compose.py at the repo root.
+scripts = [
+    "pytest",
+    "pyyaml",
+]
+
+[tool.uv]
+# An application, not a library: install its dependencies, never build it.
+package = false

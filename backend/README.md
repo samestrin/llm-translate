@@ -33,20 +33,18 @@ git clone https://github.com/your-username/llm-translate.git # Replace with your
 cd llm-translate/backend
 ```
 
-2. **Create and activate a virtual environment:**
- ```bash
-python3 -m venv venv
-source venv/bin/activate # On Windows use `venv\Scripts\activate`
-```
+2. **Install [uv](https://docs.astral.sh/uv/getting-started/installation/).**
 
 3. **Install dependencies:**
+ uv creates the virtual environment (`.venv`) and installs the locked versions from `uv.lock`, development tools included:
  ```bash
-pip install -r requirements.txt
+uv sync
 ```
- For development, install development dependencies:
+ For the application's dependencies only:
  ```bash
-pip install -r requirements-dev.txt
+uv sync --no-dev
 ```
+ Run commands inside that environment with `uv run`, for example `uv run pytest`.
 
 4. **Set up environment variables:**
  Copy the example `.env.example` file to `.env`:
@@ -200,8 +198,8 @@ backend/
 ├── main.py # FastAPI application entry point
 ├── pytest.ini # Pytest configuration
 ├── README.md # This file
-├── requirements-dev.txt # Development-specific Python dependencies
-└── requirements.txt # Python dependencies for the application
+├── pyproject.toml # Python dependencies: the app's, and the dev, evals and scripts groups
+└── uv.lock # The exact locked versions (uv lock)
 ```
 *(Note: The file tree is a representation and might not include all files or exact current structure. Depth is limited for brevity.)*
 
