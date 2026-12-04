@@ -102,8 +102,8 @@ curl -X POST "http://localhost:8000/v1/speak" \
 * **Docker Support**: Ready for containerized deployment with an included `Dockerfile`.
 
 ## Requirements/Dependencies
-* Python3.9+
-* pip (Python package manager)
+* Python 3.10+
+* [uv](https://docs.astral.sh/uv/) (Python package manager)
 * FFmpeg (for audio processing, especially if using TTS format conversion features)
 
 ## Configuration

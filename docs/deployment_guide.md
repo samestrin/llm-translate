@@ -28,7 +28,7 @@ Before deploying LLM-Translate, ensure you have:
 - Git (for version control and cloud deployments)
 - Docker and Docker Compose installed
 - Node.js (e.g., >=18.x.x) and npm/yarn (for frontend development/building)
-- Python 3.9+ (for backend development/building)
+- Python 3.10+ and [uv](https://docs.astral.sh/uv/) (for backend development/building)
 - An OpenAI-compatible model endpoint for the backend (OpenAI, Groq, OpenRouter, or a local server such as Ollama) and its API key, if it needs one.
 - Access credentials for your chosen cloud provider (Heroku, AWS, Google Cloud).
 
