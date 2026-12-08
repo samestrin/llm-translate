@@ -6,6 +6,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 ### Fixed
 
+- The help popovers beside Glossary and Style guide can no longer spill a sub-pixel past the bottom of the window: the popover measures itself when it opens, and if its bottom would cross the viewport edge (font metrics can give the layout a fractional offset that CSS positioning inherits), it shifts up to stay inside. (EST-11305)
+
 - A rate-limited demo code is no longer shown as "used up or expired". The demo gateway (litellm) answers HTTP 429 both for a spent budget and for a per-minute (rpm/tpm) limit, and every 429 on a demo code was reported as "This demo code is used up or expired" — so a valid code with budget left looked dead during a busy minute. The clients now read only litellm's budget markers (`budget_exceeded` error type, "Budget has been exceeded" message) to tell the two apart: a spent budget or an expired code keeps "This demo code is used up or expired", while a rate limit answers 429 `rate_limit_error` with "This demo code is busy. Try again in a minute." and passes a numeric `Retry-After` header through (also when a long text or file fails on its segments). A 401/403 on a demo code is unchanged. No upstream body is shown or logged. (EST-9240)
 - The demo key panel remembers a key per provider: switching provider no longer forgets the demo code (or your own key). Each preset keeps its own key in the browser (session storage, or local storage with "Remember on this device"), switching back restores it, and a key is still sent only with its own preset's headers. Clear wipes every stored key, and a key stored by an older page migrates under its old provider. (EST-9222)
 

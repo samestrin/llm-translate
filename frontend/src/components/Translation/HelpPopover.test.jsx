@@ -186,6 +186,40 @@ describe('HelpPopover', () => {
     expect(screen.getByRole('dialog', { name: 'Glossary help' })).toBeInTheDocument();
   });
 
+  it('shifts the popover up when its bottom would cross the viewport edge', async () => {
+    const user = userEvent.setup();
+    const originalInnerHeight = window.innerHeight;
+    Object.defineProperty(window, 'innerHeight', { value: 700, configurable: true, writable: true });
+    // A fractional 1/32-px ancestor offset on CI pushed the popover's bottom 0.03125 px
+    // past the 800 px viewport; here the popover bottom is 710.03125 against 700.
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({
+        x: 0, y: 640, top: 640, bottom: 710.03125, left: 0, right: 384,
+        width: 384, height: 70.03125, toJSON: () => ({}),
+      });
+    renderHelp();
+    await user.click(screen.getByRole('button', { name: 'Glossary help' }));
+    const dialog = screen.getByRole('dialog', { name: 'Glossary help' });
+    expect(dialog.style.top).toBe(`${28 - (710.03125 - 700) - 1}px`);
+    rectSpy.mockRestore();
+    Object.defineProperty(window, 'innerHeight', { value: originalInnerHeight, configurable: true, writable: true });
+  });
+
+  it('leaves the CSS position alone while the popover fits the viewport', async () => {
+    const user = userEvent.setup();
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({
+        x: 0, y: 400, top: 400, bottom: 614, left: 0, right: 384,
+        width: 384, height: 214, toJSON: () => ({}),
+      });
+    renderHelp();
+    await user.click(screen.getByRole('button', { name: 'Glossary help' }));
+    expect(screen.getByRole('dialog', { name: 'Glossary help' }).style.top).toBe('');
+    rectSpy.mockRestore();
+  });
+
   it('Read the guide navigates to /guide and closes the popover', async () => {
     const user = userEvent.setup();
     render(
