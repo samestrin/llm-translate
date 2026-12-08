@@ -92,19 +92,30 @@ export const createAppTheme = (mode) => {
       },
       MuiTabs: {
         styleOverrides: {
-          root: { minHeight: 40, borderBottom: '1px solid var(--color-border)' },
-          indicator: { backgroundColor: 'var(--color-accent)' },
+          // The shell's button size (42 px), no underline: the tabs are secondary
+          // buttons and the selected one carries the accent, like the active nav link.
+          root: { minHeight: 42 },
+          indicator: { display: 'none' },
         },
       },
       MuiTab: {
         styleOverrides: {
           root: {
             textTransform: 'none',
-            minHeight: 40,
+            minHeight: 42,
+            padding: 'var(--space-2) var(--space-3)',
             fontSize: 'var(--text-base)',
             fontWeight: 'var(--weight-medium)',
-            color: 'var(--color-muted)',
-            '&.Mui-selected': { color: 'var(--color-accent)' },
+            color: 'var(--color-text)',
+            border: '1px solid var(--color-border-strong)',
+            borderRadius: 'var(--radius-sm)',
+            backgroundColor: 'var(--color-surface)',
+            '&:hover': { backgroundColor: 'var(--color-surface-sunken)' },
+            '&.Mui-selected': {
+              color: 'var(--color-accent)',
+              backgroundColor: 'var(--color-accent-subtle)',
+              borderColor: 'var(--color-accent)',
+            },
           },
         },
       },

@@ -25,10 +25,12 @@ const Header = () => {
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-surface">
-      <div className="app-bar mx-auto h-14 max-w-shell flex-nowrap justify-between px-gutter">
+      <div className="app-bar mx-auto max-w-shell flex-nowrap justify-between px-gutter">
         <Logo />
 
-        <nav aria-label="Main" className="hidden md:block">
+        {/* Beside the name (the shell's nav slot): its right margin pushes the
+            actions to the bar's right edge. */}
+        <nav aria-label="Main" className="mr-auto hidden md:block">
           <ul className="flex items-center gap-1">
             {navigation.map((item) => (
               <li key={item.href}>

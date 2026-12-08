@@ -16,13 +16,15 @@ const ServiceStatus = () => {
     };
   }, []);
 
+  // Nothing at all when the backend answers: an empty node would still take a gap
+  // in the page's flex column and push the key panel down (the shell list measures it).
+  if (!down) return null;
+
   return (
     <div role="status">
-      {down && (
-        <p className="banner-error">
-          The translation service is unreachable, so nothing can be translated right now. Check that the backend is running, then reload the page.
-        </p>
-      )}
+      <p className="banner-error">
+        The translation service is unreachable, so nothing can be translated right now. Check that the backend is running, then reload the page.
+      </p>
     </div>
   );
 };

@@ -29,8 +29,10 @@ const Home = () => {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 className="m-0 text-xl text-ink">Translate</h1>
+      {/* The shell leaves 16 px (--space-4) between the title row and the key panel; the
+          container's gap is 12 px, so the row adds the rest. */}
+      <div className="mb-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 className="m-0 text-xl leading-tight text-ink">Translate</h1>
         <p className="m-0 text-ink-muted">Translate text or a file, then listen to it.</p>
       </div>
       <ServiceStatus />

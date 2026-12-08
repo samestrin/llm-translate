@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useId, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
 /**
@@ -21,6 +21,24 @@ const HelpPopover = ({ field, lines, example, open, onOpenChange }) => {
   const onOpenChangeRef = useRef(onOpenChange);
   onOpenChangeRef.current = onOpenChange;
   const popoverId = useId();
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const popover = popoverRef.current;
+    if (!popover) return undefined;
+    // The popover is placed by CSS below the trigger. Fractional ancestor offsets (font
+    // metrics differ per host) can push its bottom a sub-pixel past the viewport edge, so
+    // clear any earlier clamp, measure, and shift it up when it would cross the bottom.
+    popover.style.top = '';
+    const rect = popover.getBoundingClientRect();
+    const overflow = rect.bottom - window.innerHeight;
+    if (overflow > 0) {
+      let baseTop = parseFloat(getComputedStyle(popover).top);
+      if (Number.isNaN(baseTop)) baseTop = 28; // the `top-7` class (1.75rem)
+      popover.style.top = `${baseTop - overflow - 1}px`;
+    }
+    return undefined;
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;

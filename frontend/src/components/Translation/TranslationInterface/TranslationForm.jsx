@@ -15,20 +15,20 @@ const swapHint = (sourceLang, targetLang, detectedLang) => {
   return 'Swap languages and text';
 };
 
-// An outlined icon button in the family tokens: the teal accent, the pickers' radius and
-// 40 px height, a visible hover (the focus ring comes from theme.css), and the family's
-// neutral disabled state — clearly faded next to the teal outline, never a faded primary.
+// The swap button is the shell's secondary button, square: 42 px, the family's
+// outlined tokens (border-strong outline, surface fill, sunken hover) and the neutral
+// disabled state (the focus ring comes from theme.css). It keeps the pickers' bottom
+// alignment; the pickers themselves stay 39-40 px, as on main.
 const swapButtonSx = {
-  width: 40,
-  height: 40,
+  width: 42,
+  height: 42,
   borderRadius: 'var(--radius-sm)',
-  border: '1px solid var(--color-accent)',
+  border: '1px solid var(--color-border-strong)',
   backgroundColor: 'var(--color-surface)',
-  color: 'var(--color-accent)',
+  color: 'var(--color-text)',
   '&:hover': {
-    backgroundColor: 'var(--color-accent-subtle)',
-    borderColor: 'var(--color-accent-hover)',
-    color: 'var(--color-accent-hover)',
+    backgroundColor: 'var(--color-surface-sunken)',
+    borderColor: 'var(--color-border-strong)',
   },
   '&.Mui-disabled': {
     backgroundColor: 'var(--color-disabled)',

@@ -76,8 +76,8 @@ for (const [width, height] of [[1280, 32], [375, 44]]) {
     await page.getByRole('tab', { name: 'File' }).click()
     const choose = page.getByText('Choose a file', { exact: true })
     expect(await look(choose)).toMatchObject({ height, fontSize: '14px' })
-    // The swap control is an IconButton and stays 40 px.
+    // The swap control is the shell's square secondary button and stays 42 px.
     await page.getByRole('tab', { name: 'Text' }).click()
-    expect(await page.getByRole('button', { name: 'Swap languages' }).evaluate((el) => el.getBoundingClientRect().height)).toBe(40)
+    expect(await page.getByRole('button', { name: 'Swap languages' }).evaluate((el) => el.getBoundingClientRect().height)).toBe(42)
   })
 }
