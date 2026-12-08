@@ -133,11 +133,11 @@ test.describe('the theme toggle at the shell size', () => {
       const box = await toggle.boundingBox()
       expect(box.height).toBe(42)
       await expect(toggle).toHaveCSS('font-size', '16px')
-      // The h-14 bar is 56 px; the banner adds only its 1 px bottom border.
+      // The bar is the shell's 55 px row; its 1 px bottom border makes the 56 px banner.
       const bar = await page.locator('header .app-bar').boundingBox()
-      expect(bar.height).toBe(56)
+      expect(bar.height).toBe(55)
       const banner = await page.getByRole('banner').boundingBox()
-      expect(banner.height).toBe(57)
+      expect(banner.height).toBe(56)
       // The bar holds the toggle: it fits fully inside the bar.
       expect(box.y).toBeGreaterThanOrEqual(bar.y)
       expect(box.y + box.height).toBeLessThanOrEqual(bar.y + bar.height)
@@ -164,7 +164,8 @@ test('the app name is one line at 375 px and the header row fits with no overflo
   // One line: the name's box is its line height tall, not two lines.
   expect(Math.abs(box.height - lineHeight)).toBeLessThanOrEqual(1)
   const bar = page.locator('header .app-bar')
-  expect((await bar.boundingBox()).height).toBe(56)
+  // The shell's 55 px row; with its border the banner is 56 px (shell-list.spec.js checks both).
+  expect((await bar.boundingBox()).height).toBe(55)
   // The logo, name, toggle and menu button share one row inside the bar, with no overflow.
   expect(await bar.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   const barBox = await bar.boundingBox()

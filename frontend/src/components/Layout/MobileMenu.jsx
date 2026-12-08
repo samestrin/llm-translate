@@ -28,7 +28,7 @@ const MobileMenu = ({ navigation, isActive, open, onToggle, onClose }) => {
         onClick={onToggle}
         aria-expanded={open}
         aria-controls={PANEL_ID}
-        className="inline-flex h-10 w-10 items-center justify-center rounded-md text-ink transition-colors hover:bg-surface-muted"
+        className="button secondary h-10.5 w-10.5 p-0"
       >
         {open ? <X size={20} aria-hidden="true" /> : <MenuIcon size={20} aria-hidden="true" />}
         <span className="sr-only">Menu</span>

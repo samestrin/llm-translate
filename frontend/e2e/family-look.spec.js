@@ -59,7 +59,7 @@ test('one swap button between the pickers, named, with a tooltip', async ({ page
 })
 
 for (const scheme of ['light', 'dark']) {
-  test(`the swap button is outlined teal when it can act and clearly faded when it cannot (${scheme})`, async ({ page }) => {
+  test(`the swap button is the shell's secondary button when it can act and clearly faded when it cannot (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme })
     await page.goto('/')
     const swap = page.getByRole('button', { name: 'Swap languages' })
@@ -67,27 +67,25 @@ for (const scheme of ['light', 'dark']) {
       const s = getComputedStyle(el)
       return { height: s.height, radius: s.borderTopLeftRadius, border: s.borderTopColor, color: s.color, bg: s.backgroundColor }
     })
-    const accent = scheme === 'dark' ? 'rgb(94, 234, 212)' : 'rgb(15, 118, 110)'
     // Disabled: the family's neutral disabled tokens, not the same gray icon as before.
     expect(await style()).toEqual(scheme === 'dark'
-      ? { height: '40px', radius: '6px', border: 'rgb(44, 49, 58)', color: 'rgb(161, 167, 179)', bg: 'rgb(42, 47, 56)' }
-      : { height: '40px', radius: '6px', border: 'rgb(220, 223, 229)', color: 'rgb(84, 90, 101)', bg: 'rgb(228, 231, 236)' })
-    // The operator's check: the button keeps the pickers' height and bottom alignment.
+      ? { height: '42px', radius: '6px', border: 'rgb(44, 49, 58)', color: 'rgb(161, 167, 179)', bg: 'rgb(42, 47, 56)' }
+      : { height: '42px', radius: '6px', border: 'rgb(220, 223, 229)', color: 'rgb(84, 90, 101)', bg: 'rgb(228, 231, 236)' })
+    // The operator's check: the button keeps its 42 px shell height and the pickers' bottom alignment.
     const aligned = await page.evaluate(() => {
       const button = document.querySelector('button[aria-label="Swap languages"]').getBoundingClientRect()
       const picker = document.querySelector('#source-lang-selector').closest('.MuiOutlinedInput-root').getBoundingClientRect()
       return { height: button.height, offset: Math.abs(button.bottom - picker.bottom) }
     })
-    expect(aligned.height).toBe(40)
+    expect(aligned.height).toBe(42)
     expect(aligned.offset).toBeLessThanOrEqual(1)
     await page.getByRole('combobox', { name: 'Translate From:' }).click()
     await page.getByRole('option', { name: 'English', exact: true }).click()
     await expect(swap).toBeEnabled()
     // MUI transitions the background; poll until it settles on the surface token.
-    await expect.poll(style).toEqual({
-      height: '40px', radius: '6px', border: accent, color: accent,
-      bg: scheme === 'dark' ? 'rgb(23, 26, 32)' : 'rgb(255, 255, 255)',
-    })
+    await expect.poll(style).toEqual(scheme === 'dark'
+      ? { height: '42px', radius: '6px', border: 'rgb(111, 119, 133)', color: 'rgb(230, 232, 236)', bg: 'rgb(23, 26, 32)' }
+      : { height: '42px', radius: '6px', border: 'rgb(124, 131, 144)', color: 'rgb(21, 23, 28)', bg: 'rgb(255, 255, 255)' })
   })
 }
 
