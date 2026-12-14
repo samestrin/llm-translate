@@ -18,10 +18,12 @@ PLANTED = {
 }
 
 
-def _expected(presets, demo_tts):
+def _expected(presets, demo_tts, demo_model):
     return [
         {"id": p.id, "label": p.label,
-         "speech": (demo_tts if p.id == "demo" else p.tts_model) is not None}
+         "speech": (demo_tts if p.id == "demo" else p.tts_model) is not None,
+         "translate_model": demo_model if p.id == "demo" else p.translate_model,
+         "review_model": demo_model if p.id == "demo" else p.review_model}
         for p in presets.values()
     ]
 
@@ -33,8 +35,9 @@ def test_presets_lists_the_file_presets_with_speech_flags(server, client):  # no
     body = response.json()
     assert set(body) == {"public_demo", "presets"}
     assert body["public_demo"] is False
-    # The server fixture sets DEMO_TTS_MODEL=demo-tts, so demo has speech here.
-    assert body["presets"] == _expected(load_presets(), "demo-tts")
+    # The server fixture sets DEMO_TTS_MODEL=demo-tts, so demo has speech here,
+    # and DEMO_TRANSLATE_MODEL=demo-translate, which review falls back to.
+    assert body["presets"] == _expected(load_presets(), "demo-tts", "demo-translate")
     assert [p["id"] for p in body["presets"]] == ["openai", "openrouter", "synthetic", "alibaba", "demo"]
     assert {p["id"]: p["speech"] for p in body["presets"]} == {
         "openai": True, "openrouter": False, "synthetic": False, "alibaba": False, "demo": True,
@@ -73,7 +76,8 @@ def test_the_body_has_no_url_or_key(public, client, monkeypatch):  # noqa: F811
     for secret in [*PLANTED.values(), KEY, "demo-PLANTED-code-5150", "http://gateway.internal:4000/v1"]:
         assert secret not in text
     assert "base_url" not in text and "http" not in text and "api_key" not in text
-    assert all(set(p) == {"id", "label", "speech"} for p in response.json()["presets"])
+    assert all(set(p) == {"id", "label", "speech", "translate_model", "review_model"}
+               for p in response.json()["presets"])
 
 
 def test_the_endpoint_reads_the_one_presets_file(server, client, monkeypatch):  # noqa: F811
@@ -86,9 +90,40 @@ def test_the_endpoint_reads_the_one_presets_file(server, client, monkeypatch):  
     body = client.get("/v1/presets").json()
 
     assert body["presets"] == [
-        {"id": "twin", "label": "Twin", "speech": True},
-        {"id": "quiet", "label": "Quiet", "speech": False},
+        {"id": "twin", "label": "Twin", "speech": True, "translate_model": "twin-chat", "review_model": "twin-chat"},
+        {"id": "quiet", "label": "Quiet", "speech": False, "translate_model": "twin-chat", "review_model": "twin-chat"},
     ]
+
+
+def test_each_preset_shows_both_default_models(server, client):  # noqa: F811
+    by_id = {p["id"]: p for p in client.get("/v1/presets").json()["presets"]}
+
+    assert {i: (p["translate_model"], p["review_model"]) for i, p in by_id.items()} == {
+        "openai": ("gpt-5-nano", "gpt-5-nano"),
+        "openrouter": ("qwen/qwen3.7-flash", "qwen/qwen3.7-flash"),
+        "synthetic": ("syn:small:text", "syn:small:text"),
+        "alibaba": ("qwen-flash", "qwen-flash"),
+        "demo": ("demo-translate", "demo-translate"),
+    }
+
+
+@pytest.mark.parametrize("translate,review,expected", [
+    ("demo-chat", "demo-review", ("demo-chat", "demo-review")),
+    ("demo-chat", None, ("demo-chat", "demo-chat")),
+    (None, None, (None, None)),
+])
+def test_the_demo_models_follow_the_demo_environment(
+    server, client, monkeypatch, translate, review, expected  # noqa: F811
+):
+    for name, value in (("DEMO_TRANSLATE_MODEL", translate), ("DEMO_REVIEW_MODEL", review)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+
+    demo = next(p for p in client.get("/v1/presets").json()["presets"] if p["id"] == "demo")
+
+    assert (demo["translate_model"], demo["review_model"]) == expected
 
 
 def test_a_misspelled_public_demo_is_a_500_configuration_error(server, client, monkeypatch):  # noqa: F811
