@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 
 import llm_translate.services.cache as cache_module
 from main import app
-from tests.fake_openai_server import FakeOpenAIServer
+from tests.fake_openai_server import REVIEW_MARKER, FakeOpenAIServer
 from tests.integration.test_model_access import CODE, ENV_KEY, ENV_VARS, KEY
 
 TEXT = {"text": "Hello, world", "from_lang": "English", "to_lang": "Spanish"}
@@ -234,9 +234,11 @@ def test_the_choice_overrides_the_translate_model_only(public, client):
         "/v1/translate", headers={**SYNTHETIC, "X-Model-Name": "syn:large:text"}, json={**TEXT, "review": "on"})
 
     assert response.status_code == 200
-    models = [c["json"]["model"] for c in _chat_calls(public)]
-    assert models[0] == "syn:large:text"
-    assert set(models[1:]) == {"syn:small:text"}  # the review pass keeps the preset's review model
+    calls = [(c["json"]["messages"][0]["content"], c["json"]["model"]) for c in _chat_calls(public)]
+    review_tier = {model for system, model in calls if REVIEW_MARKER in system}
+    translate_tier = {model for system, model in calls if REVIEW_MARKER not in system}
+    # The review step keeps the preset's review model; the translation and back-translation are on the choice.
+    assert (review_tier, translate_tier) == ({"syn:small:text"}, {"syn:large:text"})
 
 
 def test_an_unlisted_model_is_refused_before_any_model_call(public, client):

@@ -298,11 +298,15 @@ def test_endpoints_with_the_same_models_do_not_share_cache_entries(server, clien
 
 # The key never leaks
 
+REAL_ASYNC_CLIENT = httpx.AsyncClient
+
+
 def _raise(exc_type):
     def transport_factory(**kwargs):
         def handler(request):
             raise exc_type("upstream went away", request=request)
-        return httpx.AsyncClient(transport=httpx.MockTransport(handler), **kwargs)
+        # The real class: the patch below replaces `httpx.AsyncClient` for every module.
+        return REAL_ASYNC_CLIENT(transport=httpx.MockTransport(handler), **kwargs)
     return transport_factory
 
 

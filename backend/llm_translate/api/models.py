@@ -286,3 +286,32 @@ class V1PresetsResponse(BaseModel):
                          "or a preset and the visitor's own key"
     )
     presets: List[V1Preset] = Field(..., description="The presets in file order; never a base URL or credential")
+
+class V1ListedModel(BaseModel):
+    """
+    One model on the provider's list.
+    """
+    id: str = Field(..., description="Model id, as sent in `X-Model-Name`", examples=["syn:small:text"])
+
+
+class V1ModelsResponse(BaseModel):
+    """
+    Model for a `POST /v1/models` response: the preset's text models, the default first.
+    """
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "default": "syn:small:text",
+            "models": [{"id": "syn:small:text"}, {"id": "syn:large:text"}, {"id": "syn:large:vision"}],
+            "note": None,
+        }
+    })
+
+    default: str = Field(..., description="The preset's default translate model, the recommended choice")
+    models: List[V1ListedModel] = Field(
+        ..., description="The provider's models that output text, sorted by id with the default first when the "
+                         "provider lists it. A list with no modality data (OpenAI, Alibaba) is given whole"
+    )
+    note: Optional[str] = Field(
+        None, description="`text output not checked` when the provider's list says nothing about output "
+                          "modalities, else null"
+    )

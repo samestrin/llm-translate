@@ -25,6 +25,8 @@ DEMO_PRESET = "demo"
 
 # Printable ASCII with no spaces, as API keys are; anything else is refused before it reaches a header.
 _CREDENTIAL = re.compile(r"[\x21-\x7e]{1,512}")
+# A model id as providers write them (`gpt-5-nano`, `qwen/qwen3.7-flash`, `syn:small:text`).
+_MODEL_NAME = re.compile(r"[\x21-\x7e]{1,200}")
 
 
 @dataclass(frozen=True)
@@ -118,7 +120,7 @@ def _blank_to_none(value: Optional[str]) -> Optional[str]:
 
 def resolve_access(
     preset: Optional[str] = None, api_key: Optional[str] = None, demo_code: Optional[str] = None,
-    env: Optional[Mapping[str, str]] = None,
+    env: Optional[Mapping[str, str]] = None, model_name: Optional[str] = None,
 ) -> Optional[ModelAccess]:
     """
     Turn a request's credential headers into the preset and key it may use.
@@ -128,24 +130,33 @@ def resolve_access(
         api_key (str, optional): `X-Model-Key`, the visitor's key for that preset.
         demo_code (str, optional): `X-Demo-Code`, sent to `DEMO_GATEWAY_URL` as the key.
         env (Mapping[str, str], optional): Variables to read. Defaults to the process environment.
+        model_name (str, optional): `X-Model-Name`, the visitor's model choice. It is only
+            checked here (it needs a preset and key, never a demo code); the caller checks
+            it against the provider's list and applies it.
 
     Returns:
         ModelAccess, or None when the request sends no credentials and `PUBLIC_DEMO`
         is off: the caller then uses the `LLM_*` and `TTS_*` environment as before.
+        A model name is never ignored: without credentials it is refused in both modes.
 
     Raises:
         TranslationError: 400 for an unknown preset or a credential that cannot be a
-            key, or headers that do not go together; 401 when a credential is missing
-            (always, without credentials, in the public demo); 503 for a demo code
-            when demo codes are not set up. No message repeats the key or code.
+            key, or headers that do not go together (a model name without credentials,
+            or a demo code with one: `model_not_allowed_with_code`); 401 when a credential
+            is missing (always, without credentials, in the public demo); 503 for a demo
+            code when demo codes are not set up. No message repeats the key or code.
         ValueError: If `PUBLIC_DEMO` is not a true/false value.
     """
     access = load_access_settings(env)
     presets = load_presets()
-    preset, api_key, demo_code = (_blank_to_none(v) for v in (preset, api_key, demo_code))
+    preset, api_key, demo_code, model_name = (
+        _blank_to_none(v) for v in (preset, api_key, demo_code, model_name))
     preset = preset.lower() if preset else None
 
     if preset is None and api_key is None and demo_code is None:
+        if model_name is not None:
+            raise _refuse(400, ErrorType.INVALID_REQUEST,
+                          "A model choice needs a model preset and your own API key (X-Model-Preset, X-Model-Key).")
         if access.public_demo:
             raise _refuse(401, ErrorType.AUTHENTICATION,
                           "This public demo needs a demo code or your own API key for a provider.")
@@ -168,6 +179,11 @@ def resolve_access(
     if not _CREDENTIAL.fullmatch(credential):
         raise _refuse(400, ErrorType.INVALID_REQUEST,
                       "The API key or demo code has characters or a length an API key cannot have.")
+    if model_name is not None and demo_code is not None:
+        raise _refuse(400, ErrorType.MODEL_NOT_ALLOWED_WITH_CODE,
+                      "A demo code uses the server's model; choose a model with your own API key.")
+    if model_name is not None and not _MODEL_NAME.fullmatch(model_name):
+        raise _refuse(400, ErrorType.INVALID_REQUEST, "The model name has characters or a length a model id cannot have.")
 
     if demo_code is None:
         return ModelAccess(preset=presets[preset], api_key=credential)

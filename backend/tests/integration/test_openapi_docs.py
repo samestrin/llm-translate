@@ -212,7 +212,8 @@ def test_documented_model_list_errors_match_real_bodies(monkeypatch):
     monkeypatch.setattr("httpx.AsyncClient", lambda **kw: real(transport=httpx.ASGITransport(app=fake.app), **kw))
     synthetic = {"X-Model-Preset": "synthetic", "X-Model-Key": "sk-doc"}
     with patch("llm_translate.utils.config.load_dotenv"):
-        fake.models = [{"id": "syn:small:text"}, {"id": "syn:large:text"}]
+        fake.models = [{"id": "syn:small:text", "output_modalities": ["text"]},
+                       {"id": "syn:large:text", "output_modalities": ["text"]}]
         listed = client.post("/v1/models", headers=synthetic)
         with_code = client.post("/v1/models", headers={"X-Demo-Code": "demo-doc"})
         no_key = client.post("/v1/models", headers={"X-Model-Preset": "synthetic"})
@@ -224,8 +225,9 @@ def test_documented_model_list_errors_match_real_bodies(monkeypatch):
         translate_unavailable = client.post(
             "/v1/translate", headers={**synthetic, "X-Model-Name": "syn:large:text"},
             json={"text": "Hello", "from_lang": "English", "to_lang": "Spanish"})
+    # The schema generator leaves the example's null `note` out.
     assert listed.json() == {
-        **_schema()["components"]["schemas"]["V1ModelsResponse"]["example"],
+        "note": None, **_schema()["components"]["schemas"]["V1ModelsResponse"]["example"],
         "models": [{"id": "syn:small:text"}, {"id": "syn:large:text"}],
     }
     assert _documented(with_code) == (400, _example("/v1/models", "400", "model_not_allowed_with_code"))
