@@ -27,6 +27,8 @@ const MODELS = {
 
 let modelCalls
 let modelsFail
+// A preset id whose `/v1/models` answer waits on this promise, to answer it late.
+let held
 let originalAdapter
 
 const header = (config, name) =>
@@ -37,13 +39,15 @@ beforeEach(() => {
   sessionStorage.clear()
   modelCalls = []
   modelsFail = false
+  held = {}
   originalAdapter = http.defaults.adapter
   http.defaults.adapter = async (config) => {
     if (config.url === '/v1/presets') return { data: PRESETS_BODY, status: 200, statusText: 'OK', headers: {}, config }
     if (config.url === '/v1/models') {
       const preset = header(config, 'X-Model-Preset')
       modelCalls.push(preset)
-      if (modelsFail) {
+      if (held[preset]) await held[preset].promise
+      if (modelsFail || held[preset]?.fail) {
         const error = new Error('Request failed with status code 502')
         error.config = config
         error.response = { status: 502, statusText: '', config, data: { error: { type: 'model_list_unavailable', message: "Could not get Synthetic's model list." } } }
@@ -70,6 +74,12 @@ const renderPanel = () =>
 const pickPreset = async (label) => {
   fireEvent.mouseDown(await screen.findByRole('combobox', { name: 'Provider' }))
   fireEvent.click(screen.getByRole('option', { name: label }))
+}
+
+const deferred = () => {
+  let resolve
+  const promise = new Promise((r) => { resolve = r })
+  return { promise, resolve }
 }
 
 const enterKey = (key = FAKE_KEY) => fireEvent.change(document.querySelector('#model-key-input'), { target: { value: key } })
@@ -146,5 +156,49 @@ describe('the model picker', () => {
     expect(screen.getByLabelText('Other model')).toHaveValue('')
     expect(screen.getByText(/syn:small:text \(recommended\)/)).toBeInTheDocument()
     expect(getModelChoice()).toBe('syn:small:text')
+  })
+
+  it('says the list is loading while it is asked for', async () => {
+    held.synthetic = deferred()
+    renderPanel()
+    await pickPreset('Synthetic')
+    enterKey()
+    expect(await screen.findByText("Loading Synthetic's model list…")).toBeInTheDocument()
+    held.synthetic.resolve()
+    expect(await screen.findByRole('combobox', { name: 'Model' })).toHaveTextContent('syn:small:text (recommended)')
+    expect(screen.queryByText(/Loading/)).not.toBeInTheDocument()
+  })
+
+  it('drops a late list answer for the provider the visitor left', async () => {
+    held.synthetic = deferred()
+    renderPanel()
+    await pickPreset('Synthetic')
+    enterKey()
+    await screen.findByText("Loading Synthetic's model list…")
+    await pickPreset('OpenAI')
+    enterKey('sk-openai-FAKE')
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('gpt-5-nano (recommended)'))
+    // Synthetic's list arrives after OpenAI's: it must not replace it.
+    held.synthetic.resolve()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('gpt-5-nano (recommended)')
+    expect(getModelChoice()).toBe('gpt-5-nano')
+    expect(modelCalls).toEqual(['synthetic', 'openai'])
+  })
+
+  it('drops a late list failure for the provider the visitor left', async () => {
+    held.synthetic = { ...deferred(), fail: true }
+    renderPanel()
+    await pickPreset('Synthetic')
+    enterKey()
+    await screen.findByText("Loading Synthetic's model list…")
+    await pickPreset('OpenAI')
+    enterKey('sk-openai-FAKE')
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('gpt-5-nano (recommended)'))
+    held.synthetic.resolve()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByText(/Could not get Synthetic's model list/)).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveTextContent('gpt-5-nano (recommended)')
+    expect(getModelChoice()).toBe('gpt-5-nano')
   })
 })
