@@ -1,7 +1,8 @@
 """
 A fake OpenAI-compatible server for tests.
 
-It serves `POST .../chat/completions` and `POST .../audio/speech` in-process through `httpx.ASGITransport`,
+It serves `POST .../chat/completions`, `POST .../audio/speech` and `GET .../models` in-process through
+`httpx.ASGITransport`,
 records every request it receives, and answers with whatever the test scripts.
 """
 import asyncio
@@ -60,7 +61,8 @@ class FakeOpenAIServer:
     return an error or a malformed answer instead (`headers` adds response headers to it, and
     to every chat answer, as a gateway's `X-Demo-Model`), or `delay` to hold each
     request open (for concurrency tests). `usage` is the token count sent
-    with every answer.
+    with every answer. `GET .../models` answers `{"object": "list", "data": models}`, or the
+    scripted error; `models_status` and `models_body` script the list alone.
     """
 
     def __init__(self, translation: str = "Hola", detected_language: str = "English"):
@@ -76,11 +78,30 @@ class FakeOpenAIServer:
         self.headers: Dict[str, str] = {}
         self.delay = 0.0
         self.usage: Dict[str, int] = dict(USAGE)
+        self.models: List[Dict[str, Any]] = [{"id": "fake-model", "object": "model"}]
+        self.models_status = 200
+        self.models_body: Optional[Any] = None
         self.requests: List[Dict[str, Any]] = []
         self.timeouts: List[Dict[str, Any]] = []
         self.in_flight = 0
         self.peak_in_flight = 0
-        self.app = Starlette(routes=[Route("/{path:path}", self._handle, methods=["POST"])])
+        self.app = Starlette(routes=[
+            Route("/{path:path}", self._handle, methods=["POST"]),
+            Route("/{path:path}", self._list_models, methods=["GET"]),
+        ])
+
+    async def _list_models(self, request: Request) -> Response:
+        self.requests.append({"url": str(request.url), "headers": dict(request.headers), "json": None})
+        if not str(request.url.path).endswith("/models"):
+            return JSONResponse({"error": {"message": "not found"}}, status_code=404)
+        status = self.models_status if self.models_status != 200 else self.status
+        body = self.models_body if self.models_body is not None else self.body
+        if status != 200 or body is not None:
+            if isinstance(body, (str, bytes)):
+                return Response(body, status_code=status, media_type="application/json")
+            return JSONResponse(body if body is not None else {"error": {"message": "fake error"}},
+                                status_code=status)
+        return JSONResponse({"object": "list", "data": self.models})
 
     async def _handle(self, request: Request) -> JSONResponse:
         payload = await request.json()
