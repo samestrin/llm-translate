@@ -57,8 +57,8 @@ class FakeOpenAIServer:
     `back_translation`, review prompts with `review`, revision prompts with `revision`
     and every other prompt with `translation`. Set `respond` to answer per request instead: it gets the
     request body and returns the content, or a whole response. Set `status` and `body` to
-    return an error or a malformed answer instead (`headers` adds response headers to it),
-    or `delay` to hold each
+    return an error or a malformed answer instead (`headers` adds response headers to it, and
+    to every chat answer, as a gateway's `X-Demo-Model`), or `delay` to hold each
     request open (for concurrency tests). `usage` is the token count sent
     with every answer.
     """
@@ -111,7 +111,7 @@ class FakeOpenAIServer:
             answer = self.respond(payload)
             if isinstance(answer, Response):
                 return answer
-            return JSONResponse(completion(answer, model=payload["model"], usage=self.usage))
+            return JSONResponse(completion(answer, model=payload["model"], usage=self.usage), headers=self.headers)
 
         system = payload["messages"][0]["content"]
         if DETECT_MARKER in system:
@@ -126,7 +126,7 @@ class FakeOpenAIServer:
             content = self.back_translation
         else:
             content = self.translation
-        return JSONResponse(completion(content, model=payload["model"], usage=self.usage))
+        return JSONResponse(completion(content, model=payload["model"], usage=self.usage), headers=self.headers)
 
     def http_client(self) -> httpx.AsyncClient:
         """An httpx client whose every request lands on this server, whatever the host."""

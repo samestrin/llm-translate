@@ -128,7 +128,8 @@ class LLMClient:
         """
         Send a chat completion and return the first choice's content, the model and the usage.
 
-        The model is the one the endpoint names in its answer, else the one asked for.
+        The model is the demo gateway's `X-Demo-Model` for a demo code, else the one the
+        endpoint names in its answer, else the one asked for.
         Usage is zero when the endpoint reports none.
 
         Args:
@@ -242,9 +243,24 @@ class LLMClient:
             ) from e
         return ChatResult(
             content=completion.choices[0].message.content,
-            model=completion.model or requested_model,
+            model=self._demo_model(response) or completion.model or requested_model,
             usage=completion.usage or Usage(),
         )
+
+    def _demo_model(self, response: httpx.Response) -> Optional[str]:
+        """
+        The demo gateway's backing model from its `X-Demo-Model` header, or None.
+
+        The gateway rewrites the answer's `model` to the alias it was asked for, so
+        the header is the only place the real model is named. It is read only for a
+        demo code, and a value that holds the code is dropped, never reported.
+        """
+        if self.settings.preset != DEMO_PRESET:
+            return None
+        value = response.headers.get("X-Demo-Model", "").strip()
+        if not value or (self.settings.api_key and self.settings.api_key in value):
+            return None
+        return value
 
 def get_llm_client(settings: Optional[LLMSettings] = None) -> "LLMClient":
     """

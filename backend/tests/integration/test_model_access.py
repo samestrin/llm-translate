@@ -298,8 +298,10 @@ def _raise(exc_type):
     return transport_factory
 
 
-def _upstream(status=None, body=None, translation=None):
+def _upstream(status=None, body=None, translation=None, headers=None):
     def arrange(server, monkeypatch):
+        if headers is not None:
+            server.headers = headers
         if status is not None:
             server.status = status
         if body is not None:
@@ -350,6 +352,7 @@ SCENARIOS = {
     "upstream 429 echoing credentials": _upstream(status=429, body=ECHO_BODY),
     "upstream 500 echoing credentials": _upstream(status=500, body=ECHO_BODY),
     "malformed answer echoing credentials": _upstream(body={"choices": [], "echo": f"{KEY} {CODE}"}),
+    "X-Demo-Model echoing credentials": _upstream(headers={"X-Demo-Model": f"{KEY} {CODE}"}),
 }
 
 CREDENTIALS = {

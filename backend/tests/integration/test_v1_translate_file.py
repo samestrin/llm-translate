@@ -55,9 +55,12 @@ def assert_report(body, segments, server, file_format):  # noqa: F811
     calls = segments + 1
     assert body["format"] == file_format
     assert body["from_lang"] == "English" and body["to_lang"] == "Spanish"
-    assert body["report"] == {
+    report = dict(body["report"])
+    assert isinstance(report.pop("elapsed_ms"), int)
+    assert report == {
         "segments": segments,
         "model": "translate-model",
+        "provider": None,  # a custom LLM_BASE_URL has no provider label
         "usage": {"prompt_tokens": calls, "completion_tokens": calls, "total_tokens": calls * USAGE_PER_CALL},
     }
     assert len(translation_calls(server)) == segments

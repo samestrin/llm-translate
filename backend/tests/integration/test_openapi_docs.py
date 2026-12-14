@@ -177,7 +177,7 @@ def test_v1_presets_documents_its_response():
     # The list is public: no credential headers, and no field that could carry a URL or key.
     assert not op.get("parameters")
     preset = schema["components"]["schemas"]["V1Preset"]["properties"]
-    assert set(preset) == {"id", "label", "speech"}
+    assert set(preset) == {"id", "label", "speech", "translate_model", "review_model"}
 
 
 def test_documented_presets_error_matches_a_real_body(monkeypatch):

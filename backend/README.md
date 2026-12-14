@@ -253,9 +253,11 @@ curl -X POST "http://localhost:8000/v1/translate" \
   "detected_lang": "English",
   "to_lang": "Spanish",
   "model": "gpt-4o-mini",
+  "provider": "OpenAI",
   "usage": {"prompt_tokens": 42, "completion_tokens": 6, "total_tokens": 48},
   "glossary_misses": [],
-  "cached": false
+  "cached": false,
+  "elapsed_ms": 1240
 }
 ```
 
@@ -302,9 +304,11 @@ curl -X POST "http://localhost:8000/v1/translate" \
   "from_lang": "English",
   "to_lang": "Spanish",
   "model": "gpt-4o-mini",
+  "provider": "OpenAI",
   "usage": {"prompt_tokens": 118, "completion_tokens": 14, "total_tokens": 132},
   "glossary_misses": [{"term": "Dashboard", "expected": "Panel"}],
-  "cached": false
+  "cached": false,
+  "elapsed_ms": 1530
 }
 ```
 
@@ -349,11 +353,11 @@ curl -X POST "http://localhost:8000/v1/translate/file" \
   "format": "json",
   "from_lang": "English",
   "to_lang": "Spanish",
-  "report": {"segments": 2, "model": "gpt-4o-mini", "usage": {"prompt_tokens": 84, "completion_tokens": 12, "total_tokens": 96}}
+  "report": {"segments": 2, "model": "gpt-4o-mini", "provider": "OpenAI", "elapsed_ms": 2310, "usage": {"prompt_tokens": 84, "completion_tokens": 12, "total_tokens": 96}}
 }
 ```
 
-`content` is the translated file. `report.segments` counts the file's segments; `model` and `usage` are as for `/v1/translate`. The file name is never echoed, in the response or in an error.
+`content` is the translated file. `report.segments` counts the file's segments; `model`, `provider`, `elapsed_ms` and `usage` are as for `/v1/translate`. The file name is never echoed, in the response or in an error.
 
 The file is read up to `LLM_MAX_FILE_BYTES`; a larger one, more than `LLM_MAX_SEGMENTS` segments, or a segment longer than `LLM_SEGMENT_MAX_CHARS` (as written, or once its placeholders are masked for the model) is a 413 before any model call. An unsupported extension, or an empty, binary, non-UTF-8 or malformed file, is a 400. If any segment fails (a placeholder the translation lost or changed, or a model error), the whole request fails and no file is returned: the error takes the first failed segment's status and type and lists every failed segment in `segment_errors`; for JSON, YAML and PO the message names the key:
 

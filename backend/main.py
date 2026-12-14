@@ -1,6 +1,7 @@
 """
 Main application entry point for llm-translate.
 """
+import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Literal, Optional
@@ -265,6 +266,11 @@ def _translation_errors():
         ) from e  # logged above; kept out of the response body
 
 
+def _elapsed_ms(started: float) -> int:
+    """Whole milliseconds since `started`, a `time.perf_counter()` reading."""
+    return round((time.perf_counter() - started) * 1000)
+
+
 async def _review_text(translator, text: str, to_lang: str, result: Translation):
     """
     Run the review pass on a translated text's segments.
@@ -324,6 +330,12 @@ async def translate_text_v1(
     the term unchanged when `do_not_translate` is set. Any applicable term the
     output lacks is listed in `glossary_misses`; a miss is never an error.
 
+    `provider` is the preset label that answered (`Demo code` for a demo code, null
+    for a custom `LLM_BASE_URL`), and `elapsed_ms` the time the server spent on the
+    model calls, review included; a cached answer (`cached` true) has no
+    `elapsed_ms`. For a demo code, `model` is the backing model the gateway names
+    in its `X-Demo-Model` header, or the alias when the header is absent.
+
     A `style_guide` (`tone`, `formality`, `audience`, `notes`, all optional) is
     stated in the prompt ahead of the glossary; blank fields are left out.
 
@@ -348,6 +360,7 @@ async def translate_text_v1(
     logger.info(f"v1 translation request received: {request.from_lang} → {request.to_lang}")
     with _translation_errors():
         translator = _translator(access)
+        started = time.perf_counter()
         result = await translator.translate_structured(
             text=request.text,
             from_lang=request.from_lang,
@@ -359,6 +372,7 @@ async def translate_text_v1(
         if request.review == "on":
             text_out, report = await _review_text(translator, request.text, request.to_lang, result)
             usage = report.usage
+        elapsed_ms = None if result.cached else _elapsed_ms(started)
     logger.info(f"v1 translation completed: model={result.model}, tokens={usage.total_tokens}")
     return V1TranslationResponse(
         translation=text_out,
@@ -366,9 +380,11 @@ async def translate_text_v1(
         detected_lang=result.source_lang if request.from_lang.strip().lower() == AUTO_DETECT else None,
         to_lang=request.to_lang,
         model=result.model,
+        provider=translator.client.settings.provider_label,
         usage=usage,
         glossary_misses=result.glossary_misses,
         cached=result.cached,
+        elapsed_ms=elapsed_ms,
         review=report
     )
 
@@ -412,6 +428,9 @@ async def translate_file_v1(
     `/v1/translate`; `report.review` lists `flags` (segment key or number,
     reason, severity, source and translation) and the model and tokens per step, and `report.usage` includes them.
 
+    `report.provider` and `report.elapsed_ms` are as for `/v1/translate`: the
+    preset label that answered, and the time the server spent on the model calls.
+
     Raises:
         TranslationError: If translation fails; the body is `{"error": {...}}`.
     """
@@ -419,9 +438,11 @@ async def translate_file_v1(
     with _translation_errors():
         translator = _translator(access)
         content = await read_limited(file.read, translator.client.settings.max_file_bytes)
+        started = time.perf_counter()
         result = await translate_file(
             translator, file.filename or "", content, from_lang, to_lang, review=review == "on"
         )
+        elapsed_ms = _elapsed_ms(started)
     logger.info(
         f"v1 file translation completed: format={result.file_format}, segments={result.segments}, "
         f"model={result.model}, tokens={result.usage.total_tokens}"
@@ -432,7 +453,8 @@ async def translate_file_v1(
         from_lang=from_lang,
         to_lang=to_lang,
         report=V1FileReport(
-            segments=result.segments, model=result.model, usage=result.usage, review=result.review
+            segments=result.segments, model=result.model, provider=translator.client.settings.provider_label,
+            elapsed_ms=elapsed_ms, usage=result.usage, review=result.review,
         ),
     )
 
@@ -599,9 +621,11 @@ async def list_presets_v1():
     The presets a client may offer, and whether this server is a public demo.
 
     Returns the presets from the one presets file in file order, each with its
-    `id`, `label` and `speech`: whether `POST /v1/speak` works with it (a preset
-    without a speech model answers 400 `speech_not_available`). The demo preset's
-    speech follows `DEMO_TTS_MODEL`. No base URL or credential is ever included.
+    `id`, `label`, default `translate_model` and `review_model`, and `speech`:
+    whether `POST /v1/speak` works with it (a preset without a speech model
+    answers 400 `speech_not_available`). The demo preset's models follow
+    `DEMO_TRANSLATE_MODEL`, `DEMO_REVIEW_MODEL` and `DEMO_TTS_MODEL`. No base URL
+    or credential is ever included.
     Needs no credentials, even with `PUBLIC_DEMO=true`.
 
     Raises:
@@ -616,7 +640,8 @@ async def list_presets_v1():
         ) from e
     return V1PresetsResponse(
         public_demo=public_demo,
-        presets=[V1Preset(id=preset.id, label=preset.label, speech=preset.tts_model is not None)
+        presets=[V1Preset(id=preset.id, label=preset.label, speech=preset.tts_model is not None,
+                          translate_model=preset.translate_model, review_model=preset.review_model)
                  for preset in presets],
     )
 

@@ -36,6 +36,13 @@ def _openapi_examples(client):  # noqa: F811
 
 def _run(server, client, request, documented, monkeypatch):  # noqa: F811
     """Post `request` with the fake endpoint scripted to give the documented answer."""
+    # The examples show an OpenAI answer: the legacy source names its provider, and every
+    # host still lands on the fake. The clock is the one value a run cannot reproduce.
+    assert documented["provider"] == "OpenAI"
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    monkeypatch.setenv("AI_SOURCE", "openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-docs")
+    monkeypatch.setattr("main._elapsed_ms", lambda started: documented["elapsed_ms"])
     monkeypatch.setenv("LLM_TRANSLATE_MODEL", documented["model"])
     server.translation = documented["translation"]
     server.detected_language = documented.get("detected_lang", "English")

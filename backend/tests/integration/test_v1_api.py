@@ -71,11 +71,14 @@ def test_v1_translate_returns_translation_model_and_usage(server, client):
     response = client.post("/v1/translate", json={"text": "Hello, world", "from_lang": "English", "to_lang": "Spanish"})
 
     assert response.status_code == 200
-    assert response.json() == {
+    body = response.json()
+    assert isinstance(body.pop("elapsed_ms"), int)
+    assert body == {
         "translation": "Hola, mundo",
         "from_lang": "English",
         "to_lang": "Spanish",
         "model": "translate-model",
+        "provider": None,  # a custom LLM_BASE_URL has no provider label
         "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
         "glossary_misses": [],
         "cached": False,
