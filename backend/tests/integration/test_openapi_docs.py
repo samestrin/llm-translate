@@ -19,9 +19,13 @@ REPO = Path(__file__).resolve().parents[3]
 STATIC = Path(__file__).resolve().parents[2] / "static"
 SOURCES = STATIC / "SOURCES.md"
 
-V1_ROUTES = {("/v1/translate", "post"), ("/v1/translate/file", "post"), ("/v1/speak", "post"), ("/v1/presets", "get")}
-# The model-calling routes carry the full error matrix; GET /v1/presets calls no model.
-MODEL_ROUTES = V1_ROUTES - {("/v1/presets", "get")}
+V1_ROUTES = {
+    ("/v1/translate", "post"), ("/v1/translate/file", "post"), ("/v1/speak", "post"), ("/v1/presets", "get"),
+    ("/v1/models", "post"),
+}
+# The model-calling routes carry the full error matrix; GET /v1/presets calls no model, and
+# POST /v1/models calls only the provider's list.
+MODEL_ROUTES = V1_ROUTES - {("/v1/presets", "get"), ("/v1/models", "post")}
 ERROR_STATUSES = {"400", "401", "422", "429", "500"}
 
 # Hosts the page must never reach: a CDN, Scalar's font host, its request proxy or its own site.
@@ -178,6 +182,59 @@ def test_v1_presets_documents_its_response():
     assert not op.get("parameters")
     preset = schema["components"]["schemas"]["V1Preset"]["properties"]
     assert set(preset) == {"id", "label", "speech", "translate_model", "review_model"}
+
+
+def test_v1_models_documents_its_response_and_errors():
+    schema = _schema()
+    op = schema["paths"]["/v1/models"]["post"]
+    ok = op["responses"]["200"]["content"]["application/json"]
+    assert ok["schema"]["$ref"].endswith("V1ModelsResponse")
+    assert "example" in schema["components"]["schemas"]["V1ModelsResponse"]
+    assert set(schema["components"]["schemas"]["V1ModelsResponse"]["properties"]) == {"default", "models", "note"}
+    for status in ("400", "401", "502"):
+        assert op["responses"][status]["description"], status
+    for path in ("/v1/translate", "/v1/translate/file"):
+        responses = schema["paths"][path]["post"]["responses"]
+        assert "model_not_listed" in responses["400"]["description"], path
+        assert "model_not_allowed_with_code" in responses["400"]["description"], path
+        assert responses["502"]["content"]["application/json"]["example"]["error"]["type"] == "model_list_unavailable"
+
+
+def test_documented_model_list_errors_match_real_bodies(monkeypatch):
+    from unittest.mock import patch
+    from tests.fake_openai_server import FakeOpenAIServer
+    import httpx
+    _fake_server(monkeypatch)
+    monkeypatch.setenv("DEMO_GATEWAY_URL", "http://gateway.internal:4000/v1")
+    monkeypatch.setenv("DEMO_TRANSLATE_MODEL", "demo-chat")
+    fake = FakeOpenAIServer()
+    real = httpx.AsyncClient
+    monkeypatch.setattr("httpx.AsyncClient", lambda **kw: real(transport=httpx.ASGITransport(app=fake.app), **kw))
+    synthetic = {"X-Model-Preset": "synthetic", "X-Model-Key": "sk-doc"}
+    with patch("llm_translate.utils.config.load_dotenv"):
+        fake.models = [{"id": "syn:small:text", "output_modalities": ["text"]},
+                       {"id": "syn:large:text", "output_modalities": ["text"]}]
+        listed = client.post("/v1/models", headers=synthetic)
+        with_code = client.post("/v1/models", headers={"X-Demo-Code": "demo-doc"})
+        no_key = client.post("/v1/models", headers={"X-Model-Preset": "synthetic"})
+        not_listed = client.post(
+            "/v1/translate", headers={**synthetic, "X-Model-Name": "made-up/model"},
+            json={"text": "Hello", "from_lang": "English", "to_lang": "Spanish"})
+        fake.models_status = 500
+        unavailable = client.post("/v1/models", headers=synthetic)
+        translate_unavailable = client.post(
+            "/v1/translate", headers={**synthetic, "X-Model-Name": "syn:large:text"},
+            json={"text": "Hello", "from_lang": "English", "to_lang": "Spanish"})
+    # The schema generator leaves the example's null `note` out.
+    assert listed.json() == {
+        "note": None, **_schema()["components"]["schemas"]["V1ModelsResponse"]["example"],
+        "models": [{"id": "syn:small:text"}, {"id": "syn:large:text"}],
+    }
+    assert _documented(with_code) == (400, _example("/v1/models", "400", "model_not_allowed_with_code"))
+    assert _documented(no_key) == (401, _example("/v1/models", "401"))
+    assert _documented(unavailable) == (502, _example("/v1/models", "502"))
+    assert _documented(translate_unavailable) == (502, _example("/v1/translate", "502"))
+    assert _documented(not_listed)[1]["error"]["type"] == "model_not_listed"
 
 
 def test_documented_presets_error_matches_a_real_body(monkeypatch):

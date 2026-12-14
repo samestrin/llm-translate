@@ -14,6 +14,7 @@ from llm_translate import __version__
 from llm_translate.api.models import (
     TranslationRequest, TranslationResponse, SpeakRequest, V1TranslationRequest, V1TranslationResponse,
     V1FileReport, V1FileTranslationResponse, V1_TRANSLATE_EXAMPLES, V1Preset, V1PresetsResponse,
+    V1ListedModel, V1ModelsResponse,
 )
 from llm_translate.formats.limits import read_limited
 from llm_translate.review import build_report, check_segments as review_segments
@@ -21,7 +22,8 @@ from llm_translate.services.document import split_document
 from llm_translate.services.llm_translator import AUTO_DETECT, Translation
 from llm_translate.services.file_translator import translate_file
 from llm_translate.services.llm_translator import get_translation_service
-from llm_translate.services.presets import ModelAccess, public_presets, resolve_access
+from llm_translate.services.model_list import choose_model, fetch_model_list
+from llm_translate.services.presets import DEMO_PRESET, ModelAccess, public_presets, resolve_access
 from llm_translate.services.tts_client import get_tts_client
 from llm_translate.utils.config import load_config
 from llm_translate.utils.exceptions import ErrorType, TranslationError
@@ -46,9 +48,17 @@ def _error_response(description: str, error_type: str, message: str) -> dict:
 
 _VALIDATION_ERROR = {"description": "The request body failed validation (FastAPI's `{\"detail\": [...]}` shape)."}
 
+_MODEL_LIST_UNAVAILABLE = _error_response(
+    "The provider's model list could not be had (an error status, a timeout after 10 s, or an answer that is "
+    "not a model list), so a model other than the preset's default is refused (`model_list_unavailable`).",
+    "model_list_unavailable", "Could not get Synthetic's model list.")
+
 TRANSLATE_ERRORS = {
     400: _error_response(
-        "The text is blank (`bad_request_error`), or the model endpoint rejected the request.",
+        "The text is blank (`bad_request_error`), or the model endpoint rejected the request. "
+        "`X-Model-Name` names a model not on the provider's text-model list (`model_not_listed`: "
+        "\"<model> is not in <Provider>'s model list\"), comes with a demo code (`model_not_allowed_with_code`), "
+        "or comes without a preset and key (`invalid_request_error`); no model is called.",
         "bad_request_error", "There is no text to translate."),
     401: _error_response(
         "The provider rejected the key (a preset names it, e.g. \"The key was rejected by OpenAI\"), "
@@ -72,6 +82,7 @@ TRANSLATE_ERRORS = {
         "When segments of a long document fail, the error takes the first failed segment's status and type, "
         "and `segment_errors` lists every failed segment (`segment`, `type`, `message`); no partial text is returned.",
         "unknown_error", "An unexpected error occurred during translation"),
+    502: _MODEL_LIST_UNAVAILABLE,
 }
 
 _BROKEN_PLACEHOLDER = (
@@ -82,7 +93,8 @@ TRANSLATE_FILE_ERRORS = {
     400: _error_response(
         "The file is unsupported (its extension is not .json, .yaml, .yml, .po, .md, .markdown, .html, .htm "
         "or .srt), empty, not UTF-8 text, or malformed for its format (`bad_request_error`, "
-        "`invalid_request_error`), or the model endpoint rejected the request.",
+        "`invalid_request_error`), or the model endpoint rejected the request. `X-Model-Name` is refused as "
+        "for `/v1/translate` (`model_not_listed`, `model_not_allowed_with_code`).",
         "bad_request_error",
         "Unsupported file format; the file extension must be one of "
         ".htm, .html, .json, .markdown, .md, .po, .srt, .yaml, .yml."),
@@ -93,6 +105,7 @@ TRANSLATE_FILE_ERRORS = {
         "payload_too_large_error", "The file is larger than LLM_MAX_FILE_BYTES (10 bytes) allows."),
     422: _VALIDATION_ERROR,
     429: TRANSLATE_ERRORS[429],
+    502: _MODEL_LIST_UNAVAILABLE,
     500: {
         "description": "Translation failed. When any segment fails (a placeholder or tag the translation lost or "
                        "changed, or a model error), the whole file fails: the error takes the first failed "
@@ -106,6 +119,36 @@ TRANSLATE_FILE_ERRORS = {
             "segment_errors": [{"segment": 1, "type": "api_error", "message": _BROKEN_PLACEHOLDER}],
         }}}},
     },
+}
+
+MODELS_ERRORS = {
+    400: {
+        "description": "A demo code was sent (`model_not_allowed_with_code`: demo codes use the server's model), "
+                       "no credentials were sent off the public demo, or the preset or key is invalid "
+                       "(`invalid_request_error`).",
+        "content": {"application/json": {"examples": {
+            "model_not_allowed_with_code": {"summary": "A demo code cannot choose a model", "value": {
+                "error": {"type": "model_not_allowed_with_code",
+                          "message": "A demo code uses the server's model; choose a model with your own API key.",
+                          "details": None},
+            }},
+            "invalid_request": {"summary": "No preset and key", "value": {
+                "error": {"type": "invalid_request_error",
+                          "message": "Listing models needs a model preset and your own API key "
+                                     "(X-Model-Preset, X-Model-Key).",
+                          "details": None},
+            }},
+        }}},
+    },
+    401: _error_response(
+        "The preset is named but its key is missing, or the public demo got no credentials.",
+        "authentication_error", "Enter your Synthetic API key."),
+    422: _VALIDATION_ERROR,
+    500: _error_response(
+        "An unexpected error occurred (`unknown_error`), or `PUBLIC_DEMO` is misconfigured "
+        "(`configuration_error`).",
+        "unknown_error", "An unexpected error occurred while listing models."),
+    502: _MODEL_LIST_UNAVAILABLE,
 }
 
 SPEAK_ERRORS = {
@@ -176,6 +219,17 @@ async def translation_error_handler(request: Request, exc: TranslationError):
         headers={"Retry-After": exc.retry_after} if exc.retry_after else None
     )
 
+PresetHeader = Annotated[Optional[str], Header(
+    description="Preset id: openai, openrouter, synthetic, alibaba or demo. Goes with X-Model-Key.")]
+KeyHeader = Annotated[Optional[str], Header(
+    description="Your own API key for the preset's provider; used for this request only, never stored.")]
+DemoCodeHeader = Annotated[Optional[str], Header(description="A demo code, instead of a preset and key.")]
+ModelNameHeader = Annotated[Optional[str], Header(
+    description="A model from `POST /v1/models` to translate with instead of the preset's default (the review "
+                "pass keeps the preset's review model). Needs X-Model-Preset and X-Model-Key; refused with a "
+                "demo code.")]
+
+
 class ModelAccessGate:
     """
     The one credential dependency every model-calling route takes.
@@ -195,17 +249,14 @@ class ModelAccessGate:
         self.detail_errors = detail_errors
 
     def __call__(
-        self,
-        x_model_preset: Annotated[Optional[str], Header(
-            description="Preset id: openai, openrouter, synthetic, alibaba or demo. Goes with X-Model-Key.")] = None,
-        x_model_key: Annotated[Optional[str], Header(
-            description="Your own API key for the preset's provider; used for this request only, never stored.")] = None,
-        x_demo_code: Annotated[Optional[str], Header(
-            description="A demo code, instead of a preset and key.")] = None,
+        self, x_model_preset: PresetHeader = None, x_model_key: KeyHeader = None, x_demo_code: DemoCodeHeader = None,
     ) -> Optional[ModelAccess]:
+        return self._resolve(x_model_preset, x_model_key, x_demo_code)
+
+    def _resolve(self, preset, api_key, demo_code, model_name=None) -> Optional[ModelAccess]:
         try:
             try:
-                return resolve_access(x_model_preset, x_model_key, x_demo_code)
+                return resolve_access(preset, api_key, demo_code, model_name=model_name)
             except ValueError as e:
                 logger.error(f"Access configuration error: {e}")
                 raise TranslationError(
@@ -217,8 +268,30 @@ class ModelAccessGate:
             raise
 
 
+class ModelChoiceGate(ModelAccessGate):
+    """
+    The credential gate of the translate routes, which also take `X-Model-Name`.
+
+    A model name is never ignored: it needs a preset and key (else the usual 401, or
+    400 with no preset), a demo code is refused (400 `model_not_allowed_with_code`),
+    and a model other than the preset's default must be on the provider's list (400
+    `model_not_listed`, or 502 `model_list_unavailable` when the list fails), all
+    before any model is called. It overrides the translate model only.
+    """
+
+    async def __call__(
+        self, x_model_preset: PresetHeader = None, x_model_key: KeyHeader = None, x_demo_code: DemoCodeHeader = None,
+        x_model_name: ModelNameHeader = None,
+    ) -> Optional[ModelAccess]:
+        access = self._resolve(x_model_preset, x_model_key, x_demo_code, x_model_name)
+        if access is None:
+            return None
+        return await choose_model(access, x_model_name)
+
+
 model_access = ModelAccessGate()
 ModelAccessDep = Annotated[Optional[ModelAccess], Depends(model_access)]
+ModelChoiceDep = Annotated[Optional[ModelAccess], Depends(ModelChoiceGate())]
 
 
 def _translator(access: Optional[ModelAccess]):
@@ -312,7 +385,7 @@ async def translate_text_v1(
         name: {"summary": example["summary"], "value": example["request"]}
         for name, example in V1_TRANSLATE_EXAMPLES.items()
     })],
-    access: ModelAccessDep,
+    access: ModelChoiceDep,
 ):
     """
     Translate text and report the model that answered and the tokens spent.
@@ -400,7 +473,7 @@ async def translate_file_v1(
     file: Annotated[UploadFile, File(description="JSON, YAML, PO, Markdown, HTML or SRT; the extension names the format")],
     from_lang: Annotated[str, Form(description="Source language, or Auto-detect", examples=["English"])],
     to_lang: Annotated[str, Form(description="Target language", examples=["Spanish"])],
-    access: ModelAccessDep,
+    access: ModelChoiceDep,
     review: Annotated[Literal["off", "on"], Form(
         description="`on` runs the review pass on every segment and adds flags, models and tokens per step to the report"
     )] = "off",
@@ -460,7 +533,7 @@ async def translate_file_v1(
 
 
 @app.post("/translate", response_model=TranslationResponse, deprecated=True)
-async def translate_text(request: TranslationRequest, access: ModelAccessDep):
+async def translate_text(request: TranslationRequest, access: ModelChoiceDep):
     """
     Translate text from source language to target language.
 
@@ -643,6 +716,57 @@ async def list_presets_v1():
         presets=[V1Preset(id=preset.id, label=preset.label, speech=preset.tts_model is not None,
                           translate_model=preset.translate_model, review_model=preset.review_model)
                  for preset in presets],
+    )
+
+
+@app.post(
+    "/v1/models",
+    response_model=V1ModelsResponse,
+    tags=["v1"],
+    summary="List the preset's models",
+    responses=MODELS_ERRORS,
+)
+async def list_models_v1(access: ModelAccessDep):
+    """
+    The models a visitor with their own key may choose for translation, from the provider's own list.
+
+    Takes the preset in `X-Model-Preset` and the key in `X-Model-Key`. The server asks the
+    preset's list endpoint (its base URL from the presets file, never from the request)
+    with a 10 s timeout, and keeps the models that output text: Synthetic's
+    `output_modalities` and OpenRouter's `architecture.output_modalities` must include
+    `text`. A list with no modality data (OpenAI, Alibaba) is returned whole with
+    `note: "text output not checked"`. `default` is the preset's translate model, first
+    in `models` when the provider lists it. Send a listed id as `X-Model-Name` on
+    `/v1/translate` or `/v1/translate/file`. The key is used for this one call and never
+    stored, cached or logged.
+
+    Raises:
+        TranslationError: 400 for a demo code (`model_not_allowed_with_code`) or no
+            credentials, 401 for a missing key, 502 `model_list_unavailable` when the
+            provider's list cannot be had.
+    """
+    if access is None:
+        raise TranslationError(
+            message="Listing models needs a model preset and your own API key (X-Model-Preset, X-Model-Key).",
+            error_type=ErrorType.INVALID_REQUEST, status_code=400,
+        )
+    if access.preset.id == DEMO_PRESET:
+        raise TranslationError(
+            message="A demo code uses the server's model; choose a model with your own API key.",
+            error_type=ErrorType.MODEL_NOT_ALLOWED_WITH_CODE, status_code=400,
+        )
+    try:
+        listed = await fetch_model_list(access)
+    except TranslationError:
+        raise
+    except Exception as e:
+        logger.error(f"Unexpected error while listing models: {type(e).__name__}")
+        raise TranslationError(
+            message="An unexpected error occurred while listing models.", error_type=ErrorType.UNKNOWN,
+            status_code=500,
+        ) from None
+    return V1ModelsResponse(
+        default=listed.default, models=[V1ListedModel(id=model) for model in listed.models], note=listed.note,
     )
 
 

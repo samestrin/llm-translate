@@ -45,7 +45,12 @@ MODEL_ROUTE_REQUESTS = {
     "/translate": {"json": TEXT},
     "/v1/speak": {"json": SPEAK},
     "/speak": {"json": SPEAK},
+    "/v1/models": {},
 }
+# The translate routes also take `X-Model-Name`, the visitor's model choice.
+MODEL_CHOICE_ROUTES = {"/v1/translate", "/v1/translate/file", "/translate"}
+# Listing models needs the visitor's own key: without credentials it is refused even off the public demo.
+KEY_ONLY_ROUTES = {"/v1/models"}
 
 
 @pytest.fixture
@@ -60,6 +65,7 @@ def server(monkeypatch):
     monkeypatch.setenv("DEMO_TRANSLATE_MODEL", "demo-translate")
     monkeypatch.setenv("DEMO_TTS_MODEL", "demo-tts")
     fake = FakeOpenAIServer(translation='"Hola, mundo"', detected_language="English")
+    fake.models = [{"id": "gpt-5-nano"}, {"id": "gpt-5-mini"}, {"id": "qwen/qwen3.7-flash"}]
     real_client = httpx.AsyncClient
     fake_client = lambda **kwargs: real_client(transport=httpx.ASGITransport(app=fake.app), **kwargs)  # noqa: E731
     monkeypatch.setattr("llm_translate.services.llm_client.httpx.AsyncClient", fake_client)
@@ -115,6 +121,8 @@ def test_no_model_post_route_runs_on_the_env_key_alone_while_public(public, clie
 
 def test_the_env_endpoint_still_serves_requests_without_credentials_when_not_public(server, client):
     for route in _post_routes():
+        if route.path in KEY_ONLY_ROUTES:
+            continue
         response = client.post(route.path, **MODEL_ROUTE_REQUESTS[route.path])
         assert response.status_code == 200, route.path
 
@@ -143,13 +151,13 @@ def test_no_base_url_is_taken_from_the_request(public, client):
     ]
 
 
-def test_model_routes_take_only_the_three_credential_headers():
+def test_model_routes_take_only_the_three_credential_headers_and_the_model_choice():
     schema = TestClient(app).get("/openapi.json").json()
+    credentials = {("header", "x-model-preset"), ("header", "x-model-key"), ("header", "x-demo-code")}
     for path in MODEL_ROUTE_REQUESTS:
         parameters = schema["paths"][path]["post"].get("parameters", [])
-        assert {(p["in"], p["name"]) for p in parameters} == {
-            ("header", "x-model-preset"), ("header", "x-model-key"), ("header", "x-demo-code"),
-        }, path
+        choice = {("header", "x-model-name")} if path in MODEL_CHOICE_ROUTES else set()
+        assert {(p["in"], p["name"]) for p in parameters} == credentials | choice, path
 
 
 def test_a_preset_key_uses_the_preset_models(public, client):
@@ -290,11 +298,15 @@ def test_endpoints_with_the_same_models_do_not_share_cache_entries(server, clien
 
 # The key never leaks
 
+REAL_ASYNC_CLIENT = httpx.AsyncClient
+
+
 def _raise(exc_type):
     def transport_factory(**kwargs):
         def handler(request):
             raise exc_type("upstream went away", request=request)
-        return httpx.AsyncClient(transport=httpx.MockTransport(handler), **kwargs)
+        # The real class: the patch below replaces `httpx.AsyncClient` for every module.
+        return REAL_ASYNC_CLIENT(transport=httpx.MockTransport(handler), **kwargs)
     return transport_factory
 
 
@@ -325,6 +337,7 @@ def _boom(*args, **kwargs):
 def _crash(server, monkeypatch):
     monkeypatch.setattr("main.get_translation_service", _boom)
     monkeypatch.setattr("main.get_tts_client", _boom)
+    monkeypatch.setattr("main.fetch_model_list", _boom)
 
 
 def _demo_off(server, monkeypatch):
@@ -363,6 +376,9 @@ CREDENTIALS = {
     "key and code": {**OPENAI, "X-Demo-Code": CODE},
     "code with another preset": {"X-Model-Preset": "openai", "X-Demo-Code": CODE},
     "preset without speech": {"X-Model-Preset": "openrouter", "X-Model-Key": KEY},
+    "preset key with a listed model": {**OPENAI, "X-Model-Name": "gpt-5-mini"},
+    "preset key with an unlisted model": {**OPENAI, "X-Model-Name": "not-listed"},
+    "demo code with a model": {"X-Demo-Code": CODE, "X-Model-Name": "gpt-5-mini"},
 }
 
 

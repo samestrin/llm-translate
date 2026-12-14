@@ -22,6 +22,9 @@ class ErrorType(Enum):
     BAD_REQUEST = "bad_request_error"
     SPEECH_NOT_AVAILABLE = "speech_not_available"
     PAYLOAD_TOO_LARGE = "payload_too_large_error"
+    MODEL_NOT_LISTED = "model_not_listed"
+    MODEL_NOT_ALLOWED_WITH_CODE = "model_not_allowed_with_code"
+    MODEL_LIST_UNAVAILABLE = "model_list_unavailable"
     UNKNOWN = "unknown_error"
 
 
