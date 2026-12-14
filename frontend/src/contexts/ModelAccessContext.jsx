@@ -7,7 +7,15 @@ import {
   clearAccess,
   setPresetsInfo,
   getPresetsInfo,
+  setModelChoice,
 } from '../services/modelAccess';
+
+// Wait this long after the last key stroke before asking for the model list, so typing a
+// key sends one `POST /v1/models`, not one per character.
+export const MODEL_LIST_DELAY_MS = 400;
+
+// No list yet: no key, a demo code, or env-key mode.
+const NO_LIST = { status: 'idle', default: '', models: [], note: null, error: '' };
 
 /**
  * The page's model access (epic 08): whether the server is a public demo, the presets it
@@ -33,6 +41,11 @@ const ENV_MODE = {
   hasCredential: false,
   speechAvailable: true,
   speechNote: '',
+  modelList: NO_LIST,
+  listModel: '',
+  otherModel: '',
+  setListModel: () => {},
+  setOtherModel: () => {},
   setPreset: () => {},
   setKey: () => {},
   setRemember: () => {},
@@ -75,6 +88,52 @@ export const ModelAccessProvider = ({ children }) => {
     };
   }, []);
 
+  // The model picker (epic 6.1): the provider's list for the visitor's own key, the
+  // model picked from it and a typed "other model" that wins when not empty. Held in
+  // React state and module memory for this visit only; never stored.
+  const [modelList, setModelList] = useState(NO_LIST);
+  const [listModel, setListModel] = useState('');
+  const [otherModel, setOtherModel] = useState('');
+  const ownKey = info.publicDemo && access.preset !== DEFAULT_PRESET && Boolean(access.key);
+
+  useEffect(() => {
+    setModelList(NO_LIST);
+    setListModel('');
+    setOtherModel('');
+    if (!ownKey) return undefined;
+    let live = true;
+    const fallback = info.presets.find((p) => p.id === access.preset)?.translate_model || '';
+    const timer = setTimeout(() => {
+      setModelList({ ...NO_LIST, status: 'loading' });
+      api.models().then(
+        (body) => {
+          if (!live) return;
+          const ids = (Array.isArray(body?.models) ? body.models : []).map((m) => m?.id).filter(Boolean);
+          const recommended = body?.default || fallback;
+          // The default is always allowed, listed or not: keep it first in the picker.
+          const models = recommended && !ids.includes(recommended) ? [recommended, ...ids] : ids;
+          setModelList({ status: 'ready', default: recommended, models, note: body?.note || null, error: '' });
+          setListModel(recommended);
+        },
+        (error) => {
+          if (!live) return;
+          // The free-text field stays, with the preset's default when it is left empty.
+          setModelList({ ...NO_LIST, status: 'unavailable', default: fallback, error: error.message });
+          setListModel(fallback);
+        }
+      );
+    }, MODEL_LIST_DELAY_MS);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [ownKey, access.preset, access.key, info.presets]);
+
+  const chosenModel = otherModel.trim() || listModel;
+  // Written during render, not in an effect: a translation started right after a pick
+  // must already send it.
+  setModelChoice(ownKey ? access.preset : null, chosenModel);
+
   const update = (patch) => {
     setAccess((prev) => {
       const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) };
@@ -104,6 +163,12 @@ export const ModelAccessProvider = ({ children }) => {
     hasCredential: Boolean(access.preset && access.key),
     speechAvailable,
     speechNote,
+    modelList,
+    listModel,
+    otherModel,
+    chosenModel: ownKey ? chosenModel : '',
+    setListModel,
+    setOtherModel,
     // Each preset keeps its own key: switching shows the saved one, never another's.
     setPreset: (preset) => update({ preset }),
     setKey: (key) => update((prev) => {

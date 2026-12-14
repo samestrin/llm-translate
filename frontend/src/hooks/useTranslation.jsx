@@ -252,7 +252,13 @@ const useTranslation = () => {
       console.log('API Response from /v1/translate:', result); // Log the entire API response
 
       setTranslatedText(result.translation);
-      setServiceInfo({ model: result.model || '' });
+      // What the result details line reads: provider, model, server time, cache.
+      setServiceInfo({
+        model: result.model || '',
+        provider: result.provider || '',
+        elapsed_ms: result.elapsed_ms,
+        cached: result.cached === true,
+      });
       setGlossaryMisses(result.glossary_misses || []);
       // Only Auto-detect answers with a detected language; a named source clears it.
       const detected = result.detected_lang ? canonicalLanguage(result.detected_lang) : null;

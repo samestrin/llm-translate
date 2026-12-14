@@ -61,6 +61,14 @@ describe('X-Model-Name', () => {
     expect(header(calls[0], 'X-Demo-Code')).toBe('demo-code')
   })
 
+  it('is not sent on a speech call: the choice is a text model', async () => {
+    saveAccess({ preset: 'synthetic', key: FAKE_KEY, remember: false })
+    setModelChoice('synthetic', 'syn:large:text')
+    await api.speak({ text: 'Hola', lang: 'Spanish' })
+    expect(header(calls[0], 'X-Model-Key')).toBe(FAKE_KEY)
+    expect(header(calls[0], 'X-Model-Name')).toBeUndefined()
+  })
+
   it('belongs to the preset it was chosen for', async () => {
     saveAccess({ preset: 'synthetic', key: FAKE_KEY, remember: false })
     setModelChoice('openai', 'gpt-5')
