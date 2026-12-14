@@ -7,6 +7,7 @@ import TranslationError from '../TranslationError';
 import TranslationControls from './TranslationControls';
 import { Tooltip } from '../../UI/Tooltip';
 import { canSwap } from '../../../hooks/useTranslation.jsx';
+import { resultDetails } from '../../../utils/resultDetails';
 
 // What the swap button's tooltip says: what it does, or why it cannot.
 const swapHint = (sourceLang, targetLang, detectedLang) => {
@@ -134,9 +135,9 @@ const TranslationForm = ({
             ariaDescribedBy="translation-info"
             className="static-textarea"
           />
-          {serviceInfo?.model && (
+          {resultDetails(serviceInfo) && (
             <p id="translation-info" className="m-0 text-xs text-ink-muted">
-              Translated with {serviceInfo.model}
+              {resultDetails(serviceInfo)}
             </p>
           )}
         </div>

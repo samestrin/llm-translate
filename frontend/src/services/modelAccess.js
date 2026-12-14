@@ -134,6 +134,7 @@ export const saveAccess = ({ preset, key, keys, remember }) => {
 /** Wipe every key from both storages (old single-key item included) and reset the preset and remember. */
 export const clearAccess = () => {
   memoryAccess = null;
+  modelChoice = null;
   storageBlocked = false;
   remove(localStorage, PREFS_KEY);
   for (const storage of [localStorage, sessionStorage]) {
@@ -148,13 +149,45 @@ export const hasCredential = () => {
   return Boolean(preset && key);
 };
 
-/** The credential headers for a model call; empty when none is stored. Never a URL or body field. */
-export const accessHeaders = () => {
+// The visitor's model choice (epic 6.1): `{preset, model}`, held in module memory for this
+// visit only and never written to storage. It belongs to the preset it was chosen for, so
+// switching provider never sends one provider's model to another.
+let modelChoice = null;
+
+/** Record the model chosen (or typed) for a preset; an empty model drops the choice. */
+export const setModelChoice = (preset, model) => {
+  const trimmed = (model || '').trim();
+  modelChoice = preset && trimmed ? { preset, model: trimmed } : null;
+};
+
+/** The model chosen for the selected preset; empty for a demo code or when none is chosen. */
+export const getModelChoice = () => {
+  const { preset } = loadAccess();
+  if (!modelChoice || preset === DEFAULT_PRESET || modelChoice.preset !== preset) return '';
+  return modelChoice.model;
+};
+
+/** The server's `model_not_listed` text, shown as soon as a typed model is not on the list. */
+export const notListed = (model, provider) => `${model} is not in ${provider}'s model list`;
+
+/** The credential headers alone: a demo code, or the preset and key; empty when none is stored. */
+export const credentialHeaders = () => {
   const { preset, key } = loadAccess();
   if (!preset || !key) return {};
   return preset === DEFAULT_PRESET
     ? { 'X-Demo-Code': key }
     : { 'X-Model-Preset': preset, 'X-Model-Key': key };
+};
+
+/**
+ * The headers for a model call: the credential, plus the chosen model as `X-Model-Name`
+ * with the visitor's own key (never with a demo code, which the server refuses).
+ * Never a URL or body field.
+ */
+export const accessHeaders = () => {
+  const headers = credentialHeaders();
+  const model = headers['X-Model-Key'] ? getModelChoice() : '';
+  return model ? { ...headers, 'X-Model-Name': model } : headers;
 };
 
 // What the server told us: `{publicDemo, presets}`. Off until a well-formed public response.

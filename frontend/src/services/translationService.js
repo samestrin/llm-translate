@@ -1,5 +1,5 @@
 import api from './api';
-import { assertModelCredential, loadAccess } from './modelAccess';
+import { assertModelCredential, getModelChoice, loadAccess } from './modelAccess';
 import { createCache } from '../utils/helpers';
 
 // Create a cache for translation results
@@ -27,13 +27,17 @@ const translationService = {
       assertModelCredential();
       // The glossary, style guide and review change the answer, its `glossary_misses` and its report.
       // The preset does too (another provider, another model); the key never enters the cache key.
-      const cacheKey = JSON.stringify([text, fromLang, toLang, glossary || [], styleGuide || null, review, loadAccess().preset]);
+      // So does the chosen model: one model's answer is never shown as another's.
+      const cacheKey = JSON.stringify([
+        text, fromLang, toLang, glossary || [], styleGuide || null, review, loadAccess().preset, getModelChoice(),
+      ]);
 
-      // Check if we have a cached result
+      // A hit is an answer from a cache: the details line says so, with no time.
       const cachedResult = translationCache.get(cacheKey);
       if (cachedResult) {
         console.log('Using cached translation result');
-        return cachedResult;
+        const { elapsed_ms: _elapsed, ...rest } = cachedResult;
+        return { ...rest, cached: true };
       }
 
       const result = await api.translateText({ text, fromLang, toLang, glossary, styleGuide, review });

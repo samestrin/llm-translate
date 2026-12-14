@@ -10,6 +10,7 @@ import TranslationError from './TranslationError';
 import { downloadText } from './download';
 import api from '../../services/api';
 import { translatedFileName } from '../../utils/helpers';
+import { resultDetails } from '../../utils/resultDetails';
 
 // The extensions `/v1/translate/file` reads; the server decides, this only filters the picker.
 const ACCEPT = '.json,.yaml,.yml,.po,.md,.markdown,.html,.htm,.srt';
@@ -194,6 +195,9 @@ const FileTranslation = ({ sourceLang, setSourceLang, targetLang, setTargetLang,
             </Button>
             <CopyButton text={result.content} />
           </Box>
+          {resultDetails(result.report) && (
+            <p data-testid="file-result-details" className="m-0 text-xs text-ink-muted">{resultDetails(result.report)}</p>
+          )}
           <Report result={result} />
           {result.report.review && <ReviewReport report={result.report.review} />}
         </>

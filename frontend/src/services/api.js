@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { accessHeaders, assertModelCredential } from './modelAccess';
+import { accessHeaders, assertModelCredential, credentialHeaders } from './modelAccess';
 
 /**
  * The page's only HTTP client: hand-written calls to the backend's `/v1` routes, and `GET /`
@@ -65,6 +65,8 @@ const formatError = (error) => {
 
 // The backend's 401 when LLM_API_KEY is empty (`llm_client.py`); a wrong key has another message.
 const NO_MODEL_KEY = /^No model API key is set/;
+// The server's refusals of a chosen model (`X-Model-Name`), before any model call.
+const MODEL_REFUSALS = new Set(['model_not_listed', 'model_not_allowed_with_code', 'model_list_unavailable']);
 
 /**
  * What the page shows for a failed call.
@@ -75,6 +77,9 @@ export const describeError = (error) => {
   const message = error?.message || 'Something went wrong. Try again.';
   if (error?.type === 'missing_credentials') {
     return { title: 'Key or demo code needed', message, segmentErrors: [] };
+  }
+  if (MODEL_REFUSALS.has(error?.type)) {
+    return { title: 'Model not available', message, segmentErrors: [] };
   }
   const noKey = error?.type === 'authentication_error' && NO_MODEL_KEY.test(message);
   return {
@@ -174,7 +179,8 @@ const speak = async ({ text, lang, responseFormat = 'mp3' }) => {
   const response = await http.post(
     '/v1/speak',
     { text, lang, response_format: responseFormat },
-    { responseType: 'blob', timeout: LONG_TIMEOUT_MS, headers: accessHeaders() }
+    // The credential only: a chosen model is a text model, not a voice.
+    { responseType: 'blob', timeout: LONG_TIMEOUT_MS, headers: credentialHeaders() }
   );
   return response.data;
 };
@@ -198,4 +204,15 @@ const presets = async () => {
   return response.data;
 };
 
-export default { translateText, translateFile, speak, health, presets };
+/**
+ * POST /v1/models -- the selected preset's text models, for the model picker. Carries the
+ * preset and key in headers (never `X-Model-Name`); the server asks the provider, so the
+ * key never leaves our path. A failed list is 502 `model_list_unavailable`.
+ * @returns {Promise<Object>} - `{default, models: [{id}], note}`, the default first
+ */
+const models = async () => {
+  const response = await http.post('/v1/models', null, { headers: credentialHeaders() });
+  return response.data;
+};
+
+export default { translateText, translateFile, speak, health, presets, models };
