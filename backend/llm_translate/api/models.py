@@ -63,9 +63,11 @@ class V1TranslationResponse(BaseModel):
             "from_lang": "English",
             "to_lang": "Spanish",
             "model": "gpt-4o-mini",
+            "provider": "OpenAI",
             "usage": {"prompt_tokens": 42, "completion_tokens": 6, "total_tokens": 48},
             "glossary_misses": [],
             "cached": False,
+            "elapsed_ms": 812,
         }
     })
 
@@ -77,7 +79,14 @@ class V1TranslationResponse(BaseModel):
                     "including when the detected language is the target and the text came back unchanged",
     )
     to_lang: str = Field(..., description="Target language as requested")
-    model: Optional[str] = Field(..., description="Model that answered; null when no model was called (same language)")
+    model: Optional[str] = Field(
+        ..., description="Model that answered; null when no model was called (same language). For a demo code, "
+                         "the model the gateway names in `X-Demo-Model`, else its alias"
+    )
+    provider: Optional[str] = Field(
+        None, description="Provider that answered: the preset label (e.g. Synthetic, or Demo code for a demo code); "
+                          "null for a custom `LLM_BASE_URL`"
+    )
     usage: Usage = Field(..., description="Tokens spent, summed over every call (auto-detect included)")
     glossary_misses: List[GlossaryMiss] = Field(
         default_factory=list,
@@ -86,6 +95,10 @@ class V1TranslationResponse(BaseModel):
     )
     cached: bool = Field(
         False, description="True when the answer came from the cache (`LLM_CACHE_SIZE`) and no model was called"
+    )
+    elapsed_ms: Optional[int] = Field(
+        None, ge=0, description="Milliseconds the server spent on the model calls (review included); "
+                                "absent when `cached` is true"
     )
     review: Optional[ReviewReport] = Field(
         None, description="Flags, models and tokens per step; present only when `review` is `on`"
@@ -98,6 +111,8 @@ class V1TranslationResponse(BaseModel):
             data.pop("review", None)
         if data.get("detected_lang") is None:
             data.pop("detected_lang", None)
+        if data.get("elapsed_ms") is None:
+            data.pop("elapsed_ms", None)
         return data
 
 
@@ -118,9 +133,11 @@ V1_TRANSLATE_EXAMPLES = {
             "detected_lang": "English",
             "to_lang": "Spanish",
             "model": "gpt-4o-mini",
+            "provider": "OpenAI",
             "usage": {"prompt_tokens": 42, "completion_tokens": 6, "total_tokens": 48},
             "glossary_misses": [],
             "cached": False,
+            "elapsed_ms": 1240,
         },
     },
     "glossary_and_style_guide": {
@@ -145,9 +162,11 @@ V1_TRANSLATE_EXAMPLES = {
             "from_lang": "English",
             "to_lang": "Spanish",
             "model": "gpt-4o-mini",
+            "provider": "OpenAI",
             "usage": {"prompt_tokens": 118, "completion_tokens": 14, "total_tokens": 132},
             "glossary_misses": [{"term": "Dashboard", "expected": "Panel"}],
             "cached": False,
+            "elapsed_ms": 1530,
         },
     },
 }
@@ -160,7 +179,15 @@ class V1FileReport(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
 
     segments: int = Field(..., description="Segments in the file (values, text nodes or cues)")
-    model: Optional[str] = Field(..., description="Model that answered; null when no model was called")
+    model: Optional[str] = Field(
+        ..., description="Model that answered; null when no model was called. For a demo code, "
+                         "the model the gateway names in `X-Demo-Model`, else its alias"
+    )
+    provider: Optional[str] = Field(
+        None, description="Provider that answered: the preset label (e.g. Synthetic, or Demo code for a demo code); "
+                          "null for a custom `LLM_BASE_URL`"
+    )
+    elapsed_ms: int = Field(..., ge=0, description="Milliseconds the server spent on the model calls (review included)")
     usage: Usage = Field(..., description="Tokens spent, summed over every call (auto-detect and review included)")
     review: Optional[ReviewReport] = Field(
         None, description="Flags, models and tokens per step; present only when `review` is `on`"
@@ -187,6 +214,8 @@ class V1FileTranslationResponse(BaseModel):
             "report": {
                 "segments": 2,
                 "model": "gpt-4o-mini",
+                "provider": "OpenAI",
+                "elapsed_ms": 2310,
                 "usage": {"prompt_tokens": 84, "completion_tokens": 12, "total_tokens": 96},
             },
         }
@@ -196,7 +225,7 @@ class V1FileTranslationResponse(BaseModel):
     format: str = Field(..., description="Format read from the file extension: json, yaml, po, markdown, html or srt")
     from_lang: str = Field(..., description="Source language as requested, e.g. English or Auto-detect")
     to_lang: str = Field(..., description="Target language as requested")
-    report: V1FileReport = Field(..., description="Segments, model and tokens spent")
+    report: V1FileReport = Field(..., description="Segments, model, provider, time and tokens spent")
 
 
 class SpeakRequest(BaseModel):
@@ -216,13 +245,21 @@ class SpeakRequest(BaseModel):
 
 class V1Preset(BaseModel):
     """
-    One model preset as a client sees it: no endpoint, model name or credential.
+    One model preset as a client sees it: its default models, never an endpoint or credential.
     """
     id: str = Field(..., description="Preset id for the `X-Model-Preset` header", examples=["openai"])
     label: str = Field(..., description="Display name", examples=["OpenAI"])
     speech: bool = Field(
         ..., description="Whether `POST /v1/speak` works with this preset; "
                          "false means it answers 400 `speech_not_available`"
+    )
+    translate_model: Optional[str] = Field(
+        ..., description="Default model for translation; for the demo preset `DEMO_TRANSLATE_MODEL`, "
+                         "null when demo codes are not set up", examples=["gpt-5-nano"]
+    )
+    review_model: Optional[str] = Field(
+        ..., description="Default model for the review pass; for the demo preset `DEMO_REVIEW_MODEL`, "
+                         "else the translate model", examples=["gpt-5-nano"]
     )
 
 
@@ -234,9 +271,12 @@ class V1PresetsResponse(BaseModel):
         "example": {
             "public_demo": True,
             "presets": [
-                {"id": "openai", "label": "OpenAI", "speech": True},
-                {"id": "openrouter", "label": "OpenRouter", "speech": False},
-                {"id": "demo", "label": "Demo code", "speech": True},
+                {"id": "openai", "label": "OpenAI", "speech": True,
+                 "translate_model": "gpt-5-nano", "review_model": "gpt-5-nano"},
+                {"id": "openrouter", "label": "OpenRouter", "speech": False,
+                 "translate_model": "qwen/qwen3.7-flash", "review_model": "qwen/qwen3.7-flash"},
+                {"id": "demo", "label": "Demo code", "speech": True,
+                 "translate_model": "demo-chat", "review_model": "demo-chat"},
             ],
         }
     })

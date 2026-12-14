@@ -20,8 +20,8 @@
       "id": "synthetic",
       "label": "Synthetic",
       "base_url": "https://api.synthetic.new/openai/v1",
-      "translate_model": "hf:zai-org/GLM-5.3-Flash",
-      "review_model": "hf:zai-org/GLM-5.3-Flash",
+      "translate_model": "syn:small:text",
+      "review_model": "syn:small:text",
       "tts_model": null
     },
     {

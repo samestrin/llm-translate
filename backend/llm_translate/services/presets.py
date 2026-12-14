@@ -92,8 +92,9 @@ def public_presets(env: Optional[Mapping[str, str]] = None) -> Tuple[bool, List[
     """
     The page's view of the presets: (`PUBLIC_DEMO`, the presets in file order).
 
-    The demo preset's speech model comes from `DEMO_TTS_MODEL` (None means no
-    speech), as for a demo code. The caller reports only each preset's id, label
+    The demo preset's models come from `DEMO_TRANSLATE_MODEL`, `DEMO_REVIEW_MODEL`
+    (else the translate model) and `DEMO_TTS_MODEL` (None means no speech), as for
+    a demo code. The caller reports only each preset's id, label, default models
     and whether it has speech; a base URL or credential never leaves the server.
 
     Raises:
@@ -101,7 +102,11 @@ def public_presets(env: Optional[Mapping[str, str]] = None) -> Tuple[bool, List[
     """
     access = load_access_settings(env)
     presets = [
-        replace(preset, tts_model=access.demo_tts_model) if preset.id == DEMO_PRESET else preset
+        replace(
+            preset, translate_model=access.demo_translate_model,
+            review_model=access.demo_review_model or access.demo_translate_model,
+            tts_model=access.demo_tts_model,
+        ) if preset.id == DEMO_PRESET else preset
         for preset in load_presets().values()
     ]
     return access.public_demo, presets

@@ -4,7 +4,7 @@ The backend's interactive API reference, at `/docs`, lists every route, with req
 
 ## Model access for a public demo
 
-`GET /v1/presets` is public and returns `public_demo` plus each preset's `id`, `label` and `speech` flag. It never returns a provider base URL or credential.
+`GET /v1/presets` is public and returns `public_demo` plus each preset's `id`, `label`, `speech` flag and default `translate_model` and `review_model` (the demo preset's come from `DEMO_TRANSLATE_MODEL` and `DEMO_REVIEW_MODEL`). It never returns a provider base URL or credential.
 
 All five model-calling routes—`/v1/translate`, `/v1/translate/file`, `/v1/speak` and the deprecated `/translate` and `/speak`—accept either:
 
