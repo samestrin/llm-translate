@@ -29,6 +29,7 @@ const CLIENT_CALLS = {
   speak: () => api.speak({ text: 'Hola', lang: 'Spanish' }),
   health: () => api.health(),
   presets: () => api.presets(),
+  models: () => api.models(),
 }
 
 let calls
