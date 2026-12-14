@@ -52,7 +52,13 @@ def test_eval_table_matches_the_committed_results_file():
 def test_api_guide_is_a_short_pointer_with_access_details_and_the_ci_example():
     guide = (REPO / "docs/api.md").read_text()
     headings = re.findall(r"^#{1,3} (.+)$", guide, re.M)
-    assert headings == ["HTTP API", "Model access for a public demo", "Translate an i18n file in CI"]
+    assert headings == [
+        "HTTP API",
+        "Model access for a public demo",
+        "Picking a model",
+        "What a translation reports",
+        "Translate an i18n file in CI",
+    ]
     # Host-relative links only resolve on the review host (and 404 on GitHub), so the
     # guide names the backend paths and the demo compose's URLs instead.
     assert not re.search(r"\]\(/", guide)
@@ -121,6 +127,35 @@ def test_public_demo_documentation_names_the_complete_access_contract():
         assert key in backend
     assert "never runs in CI" in backend
     assert "epic 8" in changelog
+
+
+def test_api_guide_names_the_model_choice_and_timing_contract():
+    """Epic 6.1 T4: docs/api.md names every new header, route, field and error code."""
+    guide = (REPO / "docs/api.md").read_text()
+    for name in (
+        "X-Model-Name",
+        "POST /v1/models",
+        "elapsed_ms",
+        "provider",
+        "model_not_listed",
+        "model_not_allowed_with_code",
+        "model_list_unavailable",
+    ):
+        assert name in guide, f"docs/api.md does not name {name}"
+
+
+def test_readme_public_demo_describes_the_picker_and_the_details_line():
+    """Epic 6.1 T4: the README's Public demo section documents what a visitor sees."""
+    demo = _section("Public demo")
+    # The model picker: live list, recommended default, free-text fallback, no picker with a demo code.
+    assert "(recommended)" in demo
+    assert "Other model" in demo
+    assert "demo code" in demo.lower()
+    # The result details line: time, provider and model, and the cached variant with no time.
+    assert "Translated in 28 s \u00b7 Synthetic \u00b7 syn:small:text" in demo
+    assert "from cache" in demo
+    # OpenAI and Alibaba are supported but untested: their lists carry no modality data.
+    assert "text output not checked" in demo
 
 
 def test_screenshot_the_readme_shows_is_committed():
