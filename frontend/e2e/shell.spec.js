@@ -181,6 +181,48 @@ test('the app name is one line at 375 px and the header row fits with no overflo
   }
 })
 
+// AC5 recheck 2 (EST-12567): the name ran on under the theme button at 375 px. The
+// shown name, not just its link, must end before the button starts, in both themes.
+// How far it ran depends on the system font, so the name must also stay inside its
+// link: a link that shrinks while its text spills out is the bug on any font.
+for (const theme of ['light', 'dark']) {
+  test(`the app name does not run under the theme button at 375 px (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await page.addInitScript((t) => localStorage.setItem('theme', t), theme)
+    await page.goto('/')
+    const name = page.locator('header .app-title span')
+    const toggle = page.locator('header .theme-toggle')
+    await expect(toggle).toBeVisible()
+    const titleBox = await page.locator('header .app-title').boundingBox()
+    const nameBox = await name.boundingBox()
+    expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(titleBox.x + titleBox.width + 0.5)
+    const toggleBox = await toggle.boundingBox()
+    const inked = await name.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const r = range.getBoundingClientRect()
+      // Text past an overflow-hidden box is clipped, so the painted right edge is the box's.
+      const clipped = getComputedStyle(el).overflowX !== 'visible'
+      return clipped ? Math.min(r.right, el.getBoundingClientRect().right) : r.right
+    })
+    expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(toggleBox.x)
+    expect(inked).toBeLessThanOrEqual(toggleBox.x)
+    // Still one line.
+    const lineHeight = await name.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
+    expect(Math.abs(nameBox.height - lineHeight)).toBeLessThanOrEqual(1)
+  })
+}
+
+// pdfchat and ocr underline their footer links (MIT License among them); so does this footer.
+test('the footer links, MIT License among them, are underlined', async ({ page }) => {
+  await page.goto('/')
+  const footer = page.getByRole('contentinfo')
+  await expect(footer.getByRole('link', { name: 'MIT License' })).toHaveCSS('text-decoration-line', 'underline')
+  for (const link of await footer.getByRole('link').all()) {
+    await expect(link).toHaveCSS('text-decoration-line', 'underline')
+  }
+})
+
 test('reduced motion turns transitions and animations off', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')

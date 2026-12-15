@@ -241,6 +241,14 @@
     border-radius: var(--radius-sm);
   }
 
+  /* Where the row is too narrow for the whole name (375 px, on a wide system font)
+     it ends in an ellipsis inside its link, never under the theme button. */
+  .app-title > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .logo-mark {
     flex: none;
     width: 1.5em;
@@ -283,8 +291,10 @@
     font-size: var(--text-sm);
   }
 
+  /* Underlined, as in pdfchat and ocr: Tailwind's reset takes the browser's underline off. */
   .app-footer a {
     color: inherit;
+    text-decoration: underline;
     text-underline-offset: 3px;
   }
 
